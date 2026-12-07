@@ -1,0 +1,106 @@
+//===============================================================================================
+// Proposta 2026-12-07 — Siglas incompletas da unidade do caso (ver README.md)
+//===============================================================================================
+
+
+//-----------------------------------------------------------------------------------------------
+// 1) qlik/tra/04_mapeamentos/041_MAPPING_LOADS.qvs
+//    Inserir logo depois do "DROP TABLE TempMapIPLUnidadeFiccoGise;"
+//-----------------------------------------------------------------------------------------------
+
+// Siglas do caso incompletas ou erradas no ePol -> prefixo correto.
+// A sigla final é <prefixo>/SR/PF/<Unidade UF> (montada no tra 021 e no 068).
+// Chave em maiúsculas, sem espaços nas pontas.
+MapSiglaDoCasoIncompleta:
+MAPPING LOAD * INLINE [
+Sigla, Prefixo
+DELDIA, DELDIA/DREX
+NUCART, NUCART/DREX
+DELEFAZ, DELEFAZ/DRPJ
+DELEPAT, DELEPAT/DRPJ
+DELEPREV, DELEPREV/DRPJ
+DELEMAPH, DMA/DRPJ
+SINQ/CGRC/DICOR, DRE/DRPJ
+];
+
+
+//-----------------------------------------------------------------------------------------------
+// 2a) qlik/tra/02_subrotinas_e_variaveis/021_VARIAVEIS_CAMINHOS_UNIDADES_AREAS_DIRETORIAS_CGS.qvs
+//     Dentro do SET vCarregaUnidAreaDirCoorGeralDoCaso (aspas dobradas por estar dentro do SET).
+//     Substituir os blocos de [%UNIDADE_KEY] e "Unidade Sigla do Caso" por:
+//-----------------------------------------------------------------------------------------------
+/*
+// "Proc. Unidade Exercício" AS [%UNIDADE_KEY], // Texto com 427 caracteres (960 registros distintos)
+// Mesma expressão da "Unidade Sigla do Caso" (a chave precisa bater com a do tra 0721).
+    AutoNumberHash128(
+        IF(
+            Len(ApplyMap(''MapSiglaDoCasoIncompleta'', Upper(Trim("Proc. Unidade Exercício")), '''')) > 0
+                and Not (ApplyMap(''MapIPLUnidadeFiccoGise'', IPL, 0) > 0),
+            ApplyMap(''MapSiglaDoCasoIncompleta'', Upper(Trim("Proc. Unidade Exercício"))) & ''/SR/PF/'' & Upper(Trim("Unidade UF")),
+            IF(
+                ApplyMap(''MapIPLUnidadeFiccoGise'', IPL, 0) > 0,
+                ApplyMap(''MapIPLUnidadeFiccoGise'', IPL),
+                "Proc. Unidade Exercício"
+            )
+        )
+    ) AS [%UNIDADE_KEY],
+
+// "Proc. Unidade Exercício" AS "Unidade Sigla do Caso", // Texto com 427 caracteres (960 registros distintos)
+// Siglas incompletas no ePol (MapSiglaDoCasoIncompleta, tra 041) recebem /SR/PF/<UF>. Proposta 2026-12-07.
+    IF(
+        Len(ApplyMap(''MapSiglaDoCasoIncompleta'', Upper(Trim("Proc. Unidade Exercício")), '''')) > 0
+            and Not (ApplyMap(''MapIPLUnidadeFiccoGise'', IPL, 0) > 0),
+        ApplyMap(''MapSiglaDoCasoIncompleta'', Upper(Trim("Proc. Unidade Exercício"))) & ''/SR/PF/'' & Upper(Trim("Unidade UF")),
+        IF(
+            ApplyMap(''MapIPLUnidadeFiccoGise'', IPL, 0) > 0,
+            ApplyMap(''MapIPLUnidadeFiccoGise'', IPL),
+            "Proc. Unidade Exercício"
+        )
+    ) AS "Unidade Sigla do Caso", // Texto com 427 caracteres (960 registros distintos)
+*/
+
+
+//-----------------------------------------------------------------------------------------------
+// 2b) Mesmo arquivo, dentro do SET vCarregaUnidAreaDirCoorGeralDoCasoDoEvento.
+//     Substituir o bloco de "Unidade Sigla do Caso do Evento" por:
+//-----------------------------------------------------------------------------------------------
+/*
+// "Proc. Unidade Exercício" AS "Unidade Sigla do Caso do Evento", // Texto com 427 caracteres (960 registros distintos)
+// Siglas incompletas no ePol (MapSiglaDoCasoIncompleta, tra 041) recebem /SR/PF/<UF>. Proposta 2026-12-07.
+    IF(
+        Len(ApplyMap(''MapSiglaDoCasoIncompleta'', Upper(Trim("Proc. Unidade Exercício")), '''')) > 0
+            and Not (ApplyMap(''MapIPLUnidadeFiccoGise'', IPL, 0) > 0),
+        ApplyMap(''MapSiglaDoCasoIncompleta'', Upper(Trim("Proc. Unidade Exercício"))) & ''/SR/PF/'' & Upper(Trim("Unidade UF")),
+        IF(
+            ApplyMap(''MapIPLUnidadeFiccoGise'', IPL, 0) > 0,
+            ApplyMap(''MapIPLUnidadeFiccoGise'', IPL),
+            "Proc. Unidade Exercício"
+        )
+    ) AS "Unidade Sigla do Caso do Evento", // Texto com 427 caracteres (960 registros distintos)
+*/
+
+
+//-----------------------------------------------------------------------------------------------
+// 3) qlik/tra/06_fatos/068_FATO_EVENTOS_OPERACIONAIS.qvs
+//    Substituir o MAP_IPL_UNIDADE_SIGLA_DO_CASO por (aspas simples, fora de SET):
+//    (conferir que TEMP_DIM_CASOS tem o campo "Unidade UF"; se não tiver, usar [Unidade UF do Caso])
+//-----------------------------------------------------------------------------------------------
+/*
+// IPL -> Unidade Sigla do Caso (mesma regra do vCarregaUnidAreaDirCoorGeralDoCaso, tra 021)
+MAP_IPL_UNIDADE_SIGLA_DO_CASO:
+MAPPING LOAD DISTINCT
+    IPL,
+    Upper(Trim(
+        IF(
+            Len(ApplyMap('MapSiglaDoCasoIncompleta', Upper(Trim("Proc. Unidade Exercício")), '')) > 0
+                and Not (ApplyMap('MapIPLUnidadeFiccoGise', IPL, 0) > 0),
+            ApplyMap('MapSiglaDoCasoIncompleta', Upper(Trim("Proc. Unidade Exercício"))) & '/SR/PF/' & Upper(Trim("Unidade UF")),
+            IF(
+                ApplyMap('MapIPLUnidadeFiccoGise', IPL, 0) > 0,
+                ApplyMap('MapIPLUnidadeFiccoGise', IPL),
+                "Proc. Unidade Exercício"
+            )
+        )
+    ))
+RESIDENT TEMP_DIM_CASOS;
+*/

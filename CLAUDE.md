@@ -133,12 +133,16 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
 
 - (2026-12-06) **Classificação das unidades** automática no tra 0720/0721 (`DIM_HIERARQUIA_UNIDADE_CORP` e `..._SIGLA_DO_CASO`), validada no
   reload; o 023 passou a filtrar o efetivo pelas flags da unidade do servidor (`[É Base]` não existia). Decisão de 2026-12-06, seção 8.
+  Aplicada em `qlik/` em 2026-12-07 (tra 0720_DIM_HIERARQUIA_UNIDADE_CORP e 0721, app 052 e 023, ext 151 e 021); scripts antigos
+  (0720_DIM_HIERARQUIA_TECNICA, ext 142, tra 0314) removidos, commits feitos e front-end ajustado pelo desenvolvedor.
+
+- (2026-12-07) **Siglas do caso incompletas do SISCART**: 7 siglas `Sem classificação do Caso` (DELDIA, NUCART, DELEFAZ, DELEPAT,
+  DELEPREV, DELEMAPH = DMA, SINQ/CGRC/DICOR) em 25 TCs antigos migrados do SISCART. `"Proc. Unidade Exercício"` corrigida no tra 0310
+  (`TEMP_DIM_CASOS`) para `<sigla>/DRPJ/SR/PF/<Unidade UF>` (DELDIA -> DELEFAZ; NUCART e SINQ/CGRC/DICOR -> DRE). 0721 sem mudança.
+  Validado no reload de 2026-12-07: TEMP_DIM_CASOS 372.221 linhas antes e depois; 0721 com 953 siglas e nenhuma `Sem classificação do
+  Caso` (as siglas corrigidas já existiam).
 
 **Ainda abertos:**
-- (2026-12-07) Proposta `2026-11-25_CLASSIFICACAO_UNIDADES` copiada para `qlik/`: tra `0720_DIM_HIERARQUIA_UNIDADE_CORP.qvs` (novo) e 0721,
-  app 052 e 023, ext 151 e 021 (sem as variáveis da planilha). Falta: `git rm` do `tra/07_dimensoes/0720_DIM_HIERARQUIA_TECNICA.qvs`,
-  `ext/14_unidade/142_TEMP_DIM_HIERARQUIA_TECNICA.qvs` e `tra/03_carregamento_qvds/0314_TEMP_DIM_HIERARQUIA_TECNICA.qvs`, tirar o 142 e o 0314
-  da ordem de carga no Qlik, ajustar no front-end os objetos com nomes antigos e verificar as 7 siglas `Sem classificação do Caso`.
 - (2026-11-19) Possível descompasso fora do 038: a `GestãoBens Item Quantidade Normalizada Apreendida` dos itens da CGPRE vem sempre do ePol
   e não reflete a quantidade corrigida pela CGPRE. Avaliar se as métricas de drogas usam esse campo.
 - (2026-11-19) 1.705 famílias de desmembramento com mais de um ID na CGPRE (`AUDIT_038_FAMILIAS_COM_VARIOS_IDS_CGPRE`); onde

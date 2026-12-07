@@ -38,7 +38,15 @@
       "producedBy": "orchestrator",
       "date": "2026-12-06",
       "dependencies": ["qlik/tra/07_dimensoes/0719_DIM_UNIDADES_DIM_UNIDADE.qvs", "docs/DIMENSOES_NOVA_HIERARQUIAS.md", "HIERARQUIA_TECNICA_PF_v11.csv (gabarito)"],
-      "notes": "0720 -> DIM_HIERARQUIA_UNIDADE_CORP, 0721 (do Caso), 052 e 023. Validado no reload de 2026-12-06: 4.712 unidades (igual ao gabarito v11 em tipo e PJ/NPJ; 9 divergencias esperadas), 0 chaves sinteticas, SR+DPF+Base = efetivo SR/PF/* (13.686); caso: 960 siglas, 7 Sem classificacao do Caso. Copiado para qlik/ em 2026-12-07 (tra 0720_DIM_HIERARQUIA_UNIDADE_CORP e 0721, app 052 e 023, ext 151 e 021). Pendente: git rm do 0720_DIM_HIERARQUIA_TECNICA, ext 142 e tra 0314; front-end."
+      "notes": "0720 -> DIM_HIERARQUIA_UNIDADE_CORP, 0721 (do Caso), 052 e 023. Validado no reload de 2026-12-06: 4.712 unidades (igual ao gabarito v11 em tipo e PJ/NPJ; 9 divergencias esperadas), 0 chaves sinteticas, SR+DPF+Base = efetivo SR/PF/* (13.686); caso: 960 siglas, 7 Sem classificacao do Caso. Copiado para qlik/ em 2026-12-07 (tra 0720_DIM_HIERARQUIA_UNIDADE_CORP e 0721, app 052 e 023, ext 151 e 021). Scripts antigos (0720_DIM_HIERARQUIA_TECNICA, ext 142, tra 0314) removidos, commits feitos e front-end ajustado pelo desenvolvedor em 2026-12-07. Pendente: verificar as 7 siglas Sem classificacao do Caso."
+    },
+    "propostas/2026-12-07_SIGLAS_INCOMPLETAS_DO_CASO/": {
+      "version": 1,
+      "status": "superseded",
+      "producedBy": "orchestrator",
+      "date": "2026-12-07",
+      "dependencies": ["qlik/tra/03_carregamento_qvds/0310_TEMP_DIM_CASOS.qvs"],
+      "notes": "SUBSTITUIDA: correcao aplicada direto no tra 0310 (TEMP_DIM_CASOS), a pedido do desenvolvedor. 25 TCs antigos migrados do SISCART: DELEFAZ/DELEPAT/DELEPREV -> <sigla>/DRPJ/SR/PF/<UF>; DELEMAPH -> DMA/DRPJ/SR/PF/<UF>; DELDIA -> DELEFAZ/DRPJ/SR/PF/<UF>; NUCART, SINQ/CGRC/DICOR -> DRE/DRPJ/SR/PF/<UF>. 0721 sem mudanca. Validado no reload de 2026-12-07: TEMP_DIM_CASOS 372.221 linhas antes e depois; 0721 com 953 siglas (Centrais 53, SR com DPF 607, SR sem DPF 78, DPF 123, Bases 92) e nenhuma Sem classificacao."
     },
     "propostas/2026-10-29_FLAG_EVENTO_COM_PRISAO_OU_APREENSAO.md": {
       "version": 1,
@@ -70,7 +78,7 @@
     {
       "date": "2026-12-06",
       "task": "Classificacao automatica das unidades (substitui a planilha HIERARQUIA_TECNICA_PF) e renomeacao dos campos conforme docs/DIMENSOES_NOVA_HIERARQUIAS.md. Proposta artifacts/propostas/2026-11-25_CLASSIFICACAO_UNIDADES/.",
-      "status": "validado no reload em 2026-12-06; copiado para qlik/ em 2026-12-07; falta git rm dos 3 scripts antigos e ajustar o front-end",
+      "status": "validado no reload em 2026-12-06; aplicado em qlik/ em 2026-12-07 (scripts antigos removidos, commits e front-end feitos pelo desenvolvedor); falta verificar as 7 siglas Sem classificacao do Caso",
       "findings": [
         "Gabarito v11: Centrais 821 (35 PJ), Superintendencias 2.188 (644 PJ), Bases 74, Descentralizadas 1.626 (1.533 PJ); regra reproduz tipo e PJ/NPJ",
         "BAVAG e BACAS (bases avancadas da FICCO) ficam sob DPF na hierarquia: base detectada tambem pelo 2o segmento da sigla de cada nivel",

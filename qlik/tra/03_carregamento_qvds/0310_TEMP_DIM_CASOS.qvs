@@ -1,8 +1,19 @@
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 TRACE >>> Carregando TEMP_DIM_CASOS;
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+//-----------------------------------------------------------------------------------------------
+// Correção da "Proc. Unidade Exercício" (2026-12-07)
+// Casos antigos migrados do SISCART para o ePol com a sigla da unidade incompleta ou errada
+// (sem SR/PF/UF). O erro não se repete com a desativação do SISCART. A sigla é completada com
+// a UF do caso ("Unidade UF"):
+//   DELEFAZ, DELEPAT, DELEPREV       -> <sigla>/DRPJ/SR/PF/<UF>
+//   DELEMAPH (antiga DMA)            -> DMA/DRPJ/SR/PF/<UF>
+//   DELDIA (Crimes Fazendários)      -> DELEFAZ/DRPJ/SR/PF/<UF>
+//   NUCART, SINQ/CGRC/DICOR (Tráfico de drogas) -> DRE/DRPJ/SR/PF/<UF>
+// A sigla corrigida segue para os mapas do tra 041 (MapIPLCasoUnidade), o tra 066/068 e o 0721.
+//-----------------------------------------------------------------------------------------------
 TEMP_DIM_CASOS:
-Load 
+Load
 	*,
     IF(
         [Proc. Instauração Tipo] = 'Flagrante',
@@ -22,12 +33,12 @@ Load
     )AS "Foi Instaurado por TC", // Texto com 3 caracteres ('Sim' ou 'Não')
 
     IF(
-        NOT IsNull("Proc. Unidade Exercício") AND (
-            Match(Right("Proc. Unidade Exercício", 8),
+        NOT IsNull([_Unidade Exercicio Corrigida]) AND (
+            Match(Right([_Unidade Exercicio Corrigida], 8),
                 $(vUnidadeFronteiraSr)
             ) > 0
             OR
-            Match(Right("Proc. Unidade Exercício", 10),
+            Match(Right([_Unidade Exercicio Corrigida], 10),
                 $(vUnidadeFronteiraDpf)
             ) > 0
         ),
@@ -36,8 +47,8 @@ Load
     ) AS "É Unidade de Fronteira do Caso", // Texto com 3 caracteres ('Sim' ou 'Não')
 
     IF(
-        NOT IsNull("Proc. Unidade Exercício") AND (
-            Match(Right("Proc. Unidade Exercício", 8),
+        NOT IsNull([_Unidade Exercicio Corrigida]) AND (
+            Match(Right([_Unidade Exercicio Corrigida], 8),
                 $(vEstadosFronteiricos)
             ) > 0
         ),
@@ -47,32 +58,67 @@ Load
 
 
     IF(
-        NOT IsNull("Proc. Unidade Exercício") AND (
-            Match(Right("Proc. Unidade Exercício", 8),
+        NOT IsNull([_Unidade Exercicio Corrigida]) AND (
+            Match(Right([_Unidade Exercicio Corrigida], 8),
                 $(vUnidadeFronteiraSr)
             ) > 0
             OR
-            Match(Right("Proc. Unidade Exercício", 10),
+            Match(Right([_Unidade Exercicio Corrigida], 10),
                 $(vUnidadeFronteiraDpf)
             ) > 0
         ),
-        "Proc. Unidade Exercício",
+        [_Unidade Exercicio Corrigida],
         ''
     ) AS "Unidade de Fronteira do Caso",
 
     IF(
-        NOT IsNull("Proc. Unidade Exercício") AND (
-            Match(Right("Proc. Unidade Exercício", 8),
+        NOT IsNull([_Unidade Exercicio Corrigida]) AND (
+            Match(Right([_Unidade Exercicio Corrigida], 8),
                 $(vEstadosFronteiricos)
             ) > 0
         ),
-        "Proc. Unidade Exercício",
+        [_Unidade Exercicio Corrigida],
         ''
     ) AS "Unidade de Estado Fronteiriço do Caso"
-
-
+;
+// Sigla corrigida dos casos migrados do SISCART (ver cabeçalho)
+LOAD
+    *,
+    Pick(
+        Match(Upper(Trim("Proc. Unidade Exercício")),
+            'DELEFAZ', 'DELEPAT', 'DELEPREV', 'DELEMAPH',
+            'DELDIA', 'NUCART', 'SINQ/CGRC/DICOR') + 1,
+        "Proc. Unidade Exercício",
+        'DELEFAZ/DRPJ/SR/PF/'  & Upper(Trim("Unidade UF")),
+        'DELEPAT/DRPJ/SR/PF/'  & Upper(Trim("Unidade UF")),
+        'DELEPREV/DRPJ/SR/PF/' & Upper(Trim("Unidade UF")),
+        'DMA/DRPJ/SR/PF/'      & Upper(Trim("Unidade UF")),
+        'DELEFAZ/DRPJ/SR/PF/'  & Upper(Trim("Unidade UF")),
+        'DRE/DRPJ/SR/PF/'      & Upper(Trim("Unidade UF")),
+        'DRE/DRPJ/SR/PF/'      & Upper(Trim("Unidade UF"))
+    ) AS [_Unidade Exercicio Corrigida]
 FROM [$(vCaminhoExtraidosV2)TEMP_DIM_CASOS.qvd]
 (qvd);
+
+// Troca a "Proc. Unidade Exercício" pela corrigida. Não dá para usar RENAME FIELD, porque o
+// campo existe em outras tabelas; por isso DROP FIELD e LEFT JOIN pela "Proc. Identificação"
+// (o valor corrigido é o mesmo em todas as linhas do caso).
+LET vLinhasDimCasosAntes = NoOfRows('TEMP_DIM_CASOS');
+
+DROP FIELD "Proc. Unidade Exercício" FROM TEMP_DIM_CASOS;
+
+LEFT JOIN (TEMP_DIM_CASOS)
+LOAD DISTINCT
+    "Proc. Identificação",
+    [_Unidade Exercicio Corrigida] AS "Proc. Unidade Exercício"
+RESIDENT TEMP_DIM_CASOS;
+
+DROP FIELD [_Unidade Exercicio Corrigida] FROM TEMP_DIM_CASOS;
+
+LET vLinhasDimCasosDepois = NoOfRows('TEMP_DIM_CASOS');
+TRACE >>> TEMP_DIM_CASOS: $(vLinhasDimCasosAntes) linhas antes da correção da unidade, $(vLinhasDimCasosDepois) depois (devem ser iguais);
+LET vLinhasDimCasosAntes = Null();
+LET vLinhasDimCasosDepois = Null();
 
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 TRACE >>> Concluída carga TEMP_DIM_CASOS;
