@@ -1,0 +1,524 @@
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Carregando DIM_HIERARQUIA_UNIDADE_CORP (classificação automática);
+TRACE >>> da DIM_UNIDADE;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+// /*******************************************************************************
+//   DIM_HIERARQUIA_UNIDADE_CORP (antiga DIM_HIERARQUIA_TECNICA) — classificação
+//   automática das unidades da DIM_UNIDADE
+//   Proposta 2026-11-25 (artifacts/propostas/2026-11-25_CLASSIFICACAO_UNIDADES),
+//   campos revistos conforme docs/DIMENSOES_NOVA_HIERARQUIAS.md. Validada em 2026-12-06.
+
+//   Substitui a planilha HIERARQUIA_TECNICA_PF (ext 142 -> tra 0314 -> tra 0720).
+
+//   ORDEM: depois do 0719 (DIM_UNIDADE em memória, com Unidade Sigla1..6 do Hierarchy)
+//          e antes do 0721 (que usa as listas e o MAP_SR_TEM_DPF definidos aqui)
+//          e do 0722 (que faz o StoreAndDrop da DIM_UNIDADE).
+
+//   POR QUE OS ANCESTRAIS E NÃO O TEXTO DA SIGLA
+//   A Unidade Sigla vem cortada na fonte (~30 caracteres): UOPI/DICINT/CCINT/CGCINT/DIP
+//   perdeu o '/PF'. Por isso as regras olham o 1º segmento de cada ancestral
+//   (Unidade Sigla1..6 = a sigla da unidade daquele nível, inclusive a própria),
+//   o que equivale aos padrões 'X/*' (a própria) e '*/X/*' (subunidades) do documento.
+//   O caminho de códigos _Segs fica, por exemplo:
+//       DRE/DRPJ/SR/PF/PA            -> /PF/SR/DRPJ/DRE/
+//       GRE/DPJ/DPF/CAS/SP           -> /PF/SR/DPF/DPJ/GRE/
+//   Os testes são por segmento inteiro: DRE não casa com DREX, COR não casa com DELECOR.
+
+//   ÂNCORAS (sigla da unidade "dona" do ramo, tirada do ancestral):
+//     SR            : Unidade Sigla2 = 'SR/PF/UF'.
+//     DPF           : 1º ancestral abaixo da SR com 1º segmento 'DPF' ('DPF/XXX/UF').
+//     Especializada : ancestral (ou a própria) com 1º segmento em vListaEspecializadas.
+//                     DRE/SCV/DRPJ/SR/PF/RJ e DELEPAT/SCV/DRPJ/SR/PF/RJ são âncoras
+//                     normais (a SCV fica acima delas e não é especializada).
+//     Base          : ancestral mais alto (ou a própria) cuja sigla tem código de
+//                     vListaBases no 1º segmento ('X/*') ou no 2º ('*/X/*').
+//                     Nas bases de vListaBasesComAvancadas (FICCO), cada filha direta
+//                     ('*/FICCO/*', as bases avançadas) é uma base independente: a âncora
+//                     é a filha, e as subunidades dela ('*/*/FICCO/*') ficam com ela.
+//                     O 2º segmento é necessário porque BAVAG/FICCO/DRPJ/SR/PF/MG e
+//                     BACAS/FICCO/DRPJ/SR/PF/SP ficam, na hierarquia, sob a DPF/VAG/MG
+//                     e a DPF/CAS/SP, e não sob a FICCO.
+//   [SR]  : sigla da SR só para a própria SR e suas subunidades; nula nas DPF e bases.
+//   [DPF] : sigla da DPF só para a própria DPF e suas subunidades; nula nas bases.
+//   Para juntar SR, DPF e bases de um estado, usar a UF.
+
+//   TIPO DA UNIDADE (não sobreposto, nesta ordem):
+//     1. Bases                                  : tem âncora de base.
+//     2. Descentralizadas                       : tem âncora de DPF.
+//     3. Superintendências com Descentralizadas : sob a SR, e a SR tem descentralizadas.
+//     4. Superintendências sem Descentralizadas : sob a SR, e a SR não tem nenhuma DPF
+//                                                 (no gabarito v11: DF, AL e SE).
+//     5. Centrais                               : o restante sob PF.
+//     6. Sem classificação                      : nada casou; vai para a auditoria.
+//   (3 e 4 juntos = "Unidades da SR": [É Unidade da SR], [Unidade da SR], [SR].)
+
+//   PJ/NPJ:
+//     Bases                   -> PJ
+//     Superintendências (3/4) -> PJ no ramo da DRPJ (inclui a DRPJ); senão NPJ
+//     Descentralizadas        -> ramo da DELEX: NPJ (só existe DELEX onde há DPJ)
+//                                delegacia sem DPJ: PJ (inclusive GCAP)
+//                                delegacia com DPJ: PJ só no ramo da DPJ; o resto NPJ
+//     Centrais                -> NPJ, exceto os ramos CINQ/CGINQ (DICOR), CGCINT (DIP)
+//                                e CGAIN (COGER), que são PJ
+//     Sem classificação       -> DESCONHECIDO
+
+//   CAMPOS COM SIGLA: [Unidade Central], [Unidade da SR], [Unidade da DPF],
+//   [Unidade da Base], [Unidade da Especializada] e as variantes Investigativa /
+//   Não Investigativa trazem a Unidade Sigla completa da própria unidade.
+//   [SR], [DPF], [Base] e [Especializada] trazem a sigla da âncora.
+//   [Tipo da Base] e [Tipo da Especializada] trazem só o nome (FICCO, LAFIN, DRE).
+//   Especializadas: as unidades das bases ficam de fora ([Base] tem precedência).
+// *******************************************************************************/
+
+// -----------------------------------------------------------------------------
+// Parâmetros
+// -----------------------------------------------------------------------------
+// Listas de códigos (1º segmento da sigla). Para incluir, excluir ou renomear uma
+// especializada ou base, mudar só aqui; o 0721 usa as mesmas listas.
+// Aceitam curinga: 'LAFIN*' casa LAFIN, LAFIN-1 etc. O nome gravado em
+// [Tipo da Base]/[Tipo da Especializada] é o item da lista sem o '*'.
+// Atenção: as flags [É Unidade da X] são campos fixos; um código novo entra
+// automaticamente nos campos de Tipo, âncora e sigla, mas a flag dele tem de ser criada.
+SET vListaEspecializadas = 'DELECIBER','DELECOR','DELEFAZ','DELEINQUE','DELEPAT','DELEPREV','DELINST','DMA','DRE';
+// Lista conferida com o gabarito v11 (2026-12-06). BASEQUADRANTE (Descentralizada
+// no gabarito) e BRBA (não existe mais) saíram. BABJ, BPLAN e outras "bases" que não
+// estão aqui são classificadas pela regra geral (SR ou DPF).
+SET vListaBases = 'FICCO','GISE','GIASE','GISECONT','BABC','BAC','BEMIG','BASEPLATANOS','BASELACOR','LAFIN*';
+// Bases cujas filhas diretas (bases avançadas) são bases independentes.
+// Com LET e Chr(39) porque o SET tira as aspas quando o valor é uma única string
+// ('FICCO' viraria FICCO, lido como nome de campo). Para mais de uma base:
+//   LET vListaBasesComAvancadas = Chr(39) & 'FICCO' & Chr(39) & ',' & Chr(39) & 'OUTRA' & Chr(39);
+// O mesmo vale para as listas acima, se algum dia ficarem com um item só.
+LET vListaBasesComAvancadas = Chr(39) & 'FICCO' & Chr(39);
+
+// 1 = compara com o gabarito (CSV exportado da planilha v11) e grava
+//     AUDIT_CLASSIFICACAO_UNIDADES.csv em $(vCaminhoTabelasTeste); 0 = não compara.
+SET vAuditarClassificacaoUnidades = 1;
+LET vArquivoGabaritoUnidades = '$(vCaminhoTabelasCorpDicorNge)HIERARQUIA_TECNICA_PF_v11.csv';
+
+// -----------------------------------------------------------------------------
+// Passo 1: códigos de cada nível, caminho (_Segs) e âncoras (SR, DPF, base, especializada)
+// -----------------------------------------------------------------------------
+TEMP_CLASSIFICACAO_UNIDADE:
+NoConcatenate
+// Camada C: siglas das âncoras e nomes
+LOAD
+    [%UNIDADE_KEY],
+    _Sigla,
+    _Segs,
+    _SR,
+    If(_NivDPF > 0, Pick(_NivDPF, _S1, _S2, _S3, _S4, _S5, _S6, _S7))
+        AS _Delegacia,
+    If(_NivBaseAnc > 0,
+        If(_NivBaseAnc >= _Nivel, _Sigla,
+            Pick(_NivBaseAnc, _S1, _S2, _S3, _S4, _S5, _S6, _S7)))
+        AS _BaseAncora,
+    If(_NivBase > 0,
+        PurgeChar(Pick(WildMatch(_CodBase, $(vListaBases)), $(vListaBases)), '*'))
+        AS _TipoBase,
+    If(_NivEsp > 0,
+        If(_NivEsp >= _Nivel, _Sigla,
+            Pick(_NivEsp, _S1, _S2, _S3, _S4, _S5, _S6, _S7)))
+        AS _EspAncora,
+    If(_NivEsp > 0,
+        PurgeChar(Pick(WildMatch(Pick(_NivEsp, _Seg1, _Seg2, _Seg3, _Seg4, _Seg5, _Seg6, _Seg7),
+                                 $(vListaEspecializadas)),
+                       $(vListaEspecializadas)), '*'))
+        AS _TipoEsp
+;
+// Camada B2: nível da âncora da base
+//   - código no 1º segmento do nível (FICCO/DRPJ/SR/PF/MG) e base com avançadas:
+//     a âncora é o nível de baixo (a base avançada); na própria FICCO, é ela mesma;
+//   - código no 2º segmento (BAVAG/FICCO/DRPJ/SR/PF/MG, base avançada que na
+//     hierarquia fica sob a DPF/VAG/MG): a âncora é esse mesmo nível.
+LOAD
+    *,
+    If(_NivBase > 0,
+        If(_PosBaseNoNivel = 1
+           and WildMatch(_CodBase, $(vListaBasesComAvancadas)) > 0
+           and _Nivel > _NivBase,
+            _NivBase + 1,
+            _NivBase),
+        0)
+        AS _NivBaseAnc
+;
+// Camada B1: posição (1º ou 2º segmento) e código da base no nível encontrado
+LOAD
+    *,
+    If(_NivBase > 0, Pick(_NivBase, _BP1, _BP2, _BP3, _BP4, _BP5, _BP6, _BP7), 0)
+        AS _PosBaseNoNivel,
+    If(_NivBase > 0,
+        Upper(Trim(SubField(Pick(_NivBase, _S1, _S2, _S3, _S4, _S5, _S6, _S7), '/',
+                            Pick(_NivBase, _BP1, _BP2, _BP3, _BP4, _BP5, _BP6, _BP7)))))
+        AS _CodBase
+;
+// Camada A: SR, caminho de códigos e níveis das âncoras
+LOAD
+    *,
+    If(WildMatch(_S2, 'SR/PF/*'), Upper(_S2)) AS _SR,
+    // Concatenar com nulo devolve só o outro texto: os níveis vazios não entram no caminho
+    '/' & _Seg1 & '/'
+        & If(Len(_Seg2) > 0, _Seg2 & '/')
+        & If(Len(_Seg3) > 0, _Seg3 & '/')
+        & If(Len(_Seg4) > 0, _Seg4 & '/')
+        & If(Len(_Seg5) > 0, _Seg5 & '/')
+        & If(Len(_Seg6) > 0, _Seg6 & '/')
+        & If(Len(_Seg7) > 0, _Seg7 & '/')
+    AS _Segs,
+    // Delegacia descentralizada = 1º ancestral abaixo da SR com 1º segmento 'DPF'
+    If(WildMatch(_S2, 'SR/PF/*'),
+        If(_Seg3 = 'DPF', 3,
+        If(_Seg4 = 'DPF', 4,
+        If(_Seg5 = 'DPF', 5,
+        If(_Seg6 = 'DPF', 6,
+        If(_Seg7 = 'DPF', 7, 0))))),
+        0)
+        AS _NivDPF,
+    // Base: nível mais alto (mais perto da raiz) cuja sigla tem código da lista
+    If(_BP1 > 0, 1,
+    If(_BP2 > 0, 2,
+    If(_BP3 > 0, 3,
+    If(_BP4 > 0, 4,
+    If(_BP5 > 0, 5,
+    If(_BP6 > 0, 6,
+    If(_BP7 > 0, 7, 0)))))))
+        AS _NivBase,
+    // Especializada: nível mais alto com código da lista
+    If(WildMatch(_Seg1, $(vListaEspecializadas)) > 0, 1,
+    If(WildMatch(_Seg2, $(vListaEspecializadas)) > 0, 2,
+    If(WildMatch(_Seg3, $(vListaEspecializadas)) > 0, 3,
+    If(WildMatch(_Seg4, $(vListaEspecializadas)) > 0, 4,
+    If(WildMatch(_Seg5, $(vListaEspecializadas)) > 0, 5,
+    If(WildMatch(_Seg6, $(vListaEspecializadas)) > 0, 6,
+    If(WildMatch(_Seg7, $(vListaEspecializadas)) > 0, 7, 0)))))))
+        AS _NivEsp
+;
+// Camada 0: siglas e códigos dos ancestrais
+LOAD
+    [%UNIDADE_KEY],
+    Trim([Unidade Sigla])  AS _Sigla,
+    [Nível]                AS _Nivel,
+    Trim([Unidade Sigla1]) AS _S1,
+    Trim([Unidade Sigla2]) AS _S2,
+    Trim([Unidade Sigla3]) AS _S3,
+    Trim([Unidade Sigla4]) AS _S4,
+    Trim([Unidade Sigla5]) AS _S5,
+    Trim([Unidade Sigla6]) AS _S6,
+    // proteção: hoje o nível máximo é 6; acima disso, usa a própria unidade como nível 7
+    If([Nível] > 6, Trim([Unidade Sigla])) AS _S7,
+    Upper(Trim(SubField([Unidade Sigla1], '/', 1))) AS _Seg1,
+    Upper(Trim(SubField([Unidade Sigla2], '/', 1))) AS _Seg2,
+    Upper(Trim(SubField([Unidade Sigla3], '/', 1))) AS _Seg3,
+    Upper(Trim(SubField([Unidade Sigla4], '/', 1))) AS _Seg4,
+    Upper(Trim(SubField([Unidade Sigla5], '/', 1))) AS _Seg5,
+    Upper(Trim(SubField([Unidade Sigla6], '/', 1))) AS _Seg6,
+    If([Nível] > 6, Upper(Trim(SubField([Unidade Sigla], '/', 1)))) AS _Seg7,
+    // Posição do código de base na sigla de cada nível: 1 = 'X/*' (a própria base),
+    // 2 = '*/X/*' (base avançada da FICCO, que pode estar fora do ramo da FICCO
+    // na hierarquia, ex.: BAVAG/FICCO/DRPJ/SR/PF/MG sob a DPF/VAG/MG); 0 = não tem.
+    If(WildMatch(Upper(Trim(SubField([Unidade Sigla1], '/', 1))), $(vListaBases)) > 0, 1,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla1], '/', 2))), $(vListaBases)) > 0, 2, 0)) AS _BP1,
+    If(WildMatch(Upper(Trim(SubField([Unidade Sigla2], '/', 1))), $(vListaBases)) > 0, 1,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla2], '/', 2))), $(vListaBases)) > 0, 2, 0)) AS _BP2,
+    If(WildMatch(Upper(Trim(SubField([Unidade Sigla3], '/', 1))), $(vListaBases)) > 0, 1,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla3], '/', 2))), $(vListaBases)) > 0, 2, 0)) AS _BP3,
+    If(WildMatch(Upper(Trim(SubField([Unidade Sigla4], '/', 1))), $(vListaBases)) > 0, 1,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla4], '/', 2))), $(vListaBases)) > 0, 2, 0)) AS _BP4,
+    If(WildMatch(Upper(Trim(SubField([Unidade Sigla5], '/', 1))), $(vListaBases)) > 0, 1,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla5], '/', 2))), $(vListaBases)) > 0, 2, 0)) AS _BP5,
+    If(WildMatch(Upper(Trim(SubField([Unidade Sigla6], '/', 1))), $(vListaBases)) > 0, 1,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla6], '/', 2))), $(vListaBases)) > 0, 2, 0)) AS _BP6,
+    If([Nível] > 6,
+        If(WildMatch(Upper(Trim(SubField([Unidade Sigla], '/', 1))), $(vListaBases)) > 0, 1,
+            If(WildMatch(Upper(Trim(SubField([Unidade Sigla], '/', 2))), $(vListaBases)) > 0, 2, 0)),
+        0) AS _BP7
+RESIDENT DIM_UNIDADE
+WHERE Len(Trim([Unidade Sigla])) > 0;
+
+// -----------------------------------------------------------------------------
+// Passo 2: delegacias que têm DPJ e SRs que têm descentralizadas
+// -----------------------------------------------------------------------------
+MAP_DELEGACIA_TEM_DPJ:
+MAPPING LOAD DISTINCT
+    _Delegacia,
+    'Sim'
+RESIDENT TEMP_CLASSIFICACAO_UNIDADE
+WHERE Len(_Delegacia) > 0
+  AND WildMatch(_Segs, '*/DPJ/*');
+
+// Chave em maiúsculas ('SR/PF/SP'). Também usado pelo 0721 (unidade do caso):
+// os mapas ficam disponíveis até o fim da carga.
+MAP_SR_TEM_DPF:
+MAPPING LOAD DISTINCT
+    _SR,
+    'Sim'
+RESIDENT TEMP_CLASSIFICACAO_UNIDADE
+WHERE Len(_SR) > 0
+  AND Len(_Delegacia) > 0;
+
+// -----------------------------------------------------------------------------
+// Passo 3: classificação
+// -----------------------------------------------------------------------------
+DIM_HIERARQUIA_UNIDADE_CORP:
+NoConcatenate
+// Camada 4: campos finais
+LOAD
+    [%UNIDADE_KEY],
+    _Tipo AS [Tipo da Unidade],
+    If(_Grupo = 'Centrais',          'Sim', 'Não') AS [É Unidade Central],
+    If(_Grupo = 'Superintendências', 'Sim', 'Não') AS [É Unidade da SR],
+    If(_Grupo = 'Bases',             'Sim', 'Não') AS [É Unidade da Base],
+    If(_Grupo = 'Descentralizadas',  'Sim', 'Não') AS [É Unidade da DPF],
+    SubField(_Sigla, '/', 1) AS [Unidade Sigla Unificada],
+
+    // Unidade Sigla completa da própria unidade, por categoria
+    If(_Grupo = 'Centrais', _Sigla)                         AS [Unidade Central],
+    If(_Grupo = 'Centrais' and _PJ = 'PJ',  _Sigla)         AS [Unidade Central Investigativa],
+    If(_Grupo = 'Centrais' and _PJ = 'NPJ', _Sigla)         AS [Unidade Central Não Investigativa],
+    If(_Grupo = 'Superintendências', _Sigla)                AS [Unidade da SR],
+    If(_Grupo = 'Superintendências' and _PJ = 'PJ',  _Sigla) AS [Unidade da SR Investigativa],
+    If(_Grupo = 'Superintendências' and _PJ = 'NPJ', _Sigla) AS [Unidade da SR Não Investigativa],
+    If(_Grupo = 'Bases', _Sigla)                            AS [Unidade da Base],
+    If(_Grupo = 'Descentralizadas', _Sigla)                 AS [Unidade da DPF],
+    If(_Grupo = 'Descentralizadas' and _PJ = 'PJ',  _Sigla) AS [Unidade da DPF Investigativa],
+    If(_Grupo = 'Descentralizadas' and _PJ = 'NPJ', _Sigla) AS [Unidade da DPF Não Investigativa],
+
+    // Sigla da âncora
+    If(_Grupo = 'Superintendências', _SR)                   AS [SR],
+    If(_Grupo = 'Descentralizadas',  _Delegacia)            AS [DPF],
+    If(_Grupo = 'Bases', _BaseAncora)                       AS [Base],
+    If(_Grupo = 'Bases', _TipoBase)                         AS [Tipo da Base],
+
+    _PJ AS [PJ/NPJ],
+    If(_Grupo = 'Bases', 'Bases',
+        If(_Grupo = 'Sem classificação', 'Sem classificação',
+            _Grupo & If(_PJ = 'PJ', ' Investigativas', ' Não Investigativas')))
+        AS [Unidade PJ/NPJ],
+
+    // Especializadas (fora das bases); a busca é em qualquer nível,
+    // por isso DRE/SCV/DRPJ/SR/PF/RJ e as subunidades dela também são da DRE
+    If(Len(_EspSemBase) > 0, 'Sim', 'Não')  AS [É Unidade da Especializada],
+    If(Len(_EspSemBase) > 0, _Sigla)        AS [Unidade da Especializada],
+    If(Len(_EspSemBase) > 0, _EspAncora)    AS [Especializada],
+    _EspSemBase                             AS [Tipo da Especializada],
+    If(_EspSemBase = 'DELECIBER', 'Sim', 'Não') AS [É Unidade da DELECIBER],
+    If(_EspSemBase = 'DELECOR',   'Sim', 'Não') AS [É Unidade da DELECOR],
+    If(_EspSemBase = 'DELEFAZ',   'Sim', 'Não') AS [É Unidade da DELEFAZ],
+    If(_EspSemBase = 'DELEPAT',   'Sim', 'Não') AS [É Unidade da DELEPAT],
+    If(_EspSemBase = 'DELEPREV',  'Sim', 'Não') AS [É Unidade da DELEPREV],
+    If(_EspSemBase = 'DRE',       'Sim', 'Não') AS [É Unidade da DRE],
+    If(_EspSemBase = 'DELINST',   'Sim', 'Não') AS [É Unidade da DELINST],
+    If(_EspSemBase = 'DMA',       'Sim', 'Não') AS [É Unidade da DMA],
+    If(_EspSemBase = 'DELEINQUE', 'Sim', 'Não') AS [É Unidade da DELEINQUE],
+
+    // Bases específicas
+    If(_TipoBase = 'FICCO',        'Sim', 'Não') AS [É Unidade da FICCO],
+    If(_TipoBase = 'GISE',         'Sim', 'Não') AS [É Unidade da GISE],
+    If(_TipoBase = 'BEMIG',        'Sim', 'Não') AS [É Unidade da BEMIG],
+    If(_TipoBase = 'BABC',         'Sim', 'Não') AS [É Unidade da BABC],
+    If(_TipoBase = 'BAC',          'Sim', 'Não') AS [É Unidade da BAC],
+    If(_TipoBase = 'BASEPLATANOS', 'Sim', 'Não') AS [É Unidade da BASEPLATANOS],
+    If(_TipoBase = 'GIASE',        'Sim', 'Não') AS [É Unidade da GIASE],
+    If(_TipoBase = 'LAFIN',        'Sim', 'Não') AS [É Unidade da LAFIN],
+    If(_TipoBase = 'GISECONT',     'Sim', 'Não') AS [É Unidade da GISECONT],
+    If(_TipoBase = 'BASELACOR',    'Sim', 'Não') AS [É Unidade da BASELACOR],
+
+    // Nome da base ou da especializada; senão 'Outras'
+    If(_Grupo = 'Bases', _TipoBase,
+        If(Len(_EspSemBase) > 0, _EspSemBase, 'Outras'))
+        AS [Tipo da Especializada e da Base],
+
+    // Campos temporários para conferência e auditoria (apagados antes do Store)
+    _Sigla,
+    _Segs,
+    _Grupo,
+    _Delegacia,
+    _TemDPJ
+;
+// Camada 3: tipo final, PJ/NPJ e especializada fora das bases
+LOAD
+    *,
+    If(_Grupo = 'Superintendências',
+        If(_SRTemDPF = 'Sim', 'Superintendências com Descentralizadas', 'Superintendências sem Descentralizadas'),
+        _Grupo)
+        AS _Tipo,
+    If(_Grupo <> 'Bases', _TipoEsp) AS _EspSemBase,
+    If(_Grupo = 'Bases', 'PJ',
+    If(_Grupo = 'Descentralizadas',
+        If(WildMatch(_Segs, '*/DELEX/*'), 'NPJ',
+            If(_TemDPJ = 'Sim',
+                If(WildMatch(_Segs, '*/DPJ/*'), 'PJ', 'NPJ'),
+                'PJ')),
+    If(_Grupo = 'Superintendências',
+        If(WildMatch(_Segs, '*/DRPJ/*'), 'PJ', 'NPJ'),
+    If(_Grupo = 'Centrais',
+        If(WildMatch(_Segs,
+                '/PF/DICOR/CINQ/*',
+                '/PF/DICOR/CGINQ/*',
+                '/PF/DIP/CGCINT/*',
+                '/PF/COGER/CGAIN/*'), 'PJ', 'NPJ'),
+    'DESCONHECIDO'))))
+        AS _PJ
+;
+// Camada 2: categoria (4 grupos não sobrepostos)
+LOAD
+    *,
+    If(Len(_BaseAncora) > 0, 'Bases',
+    If(Len(_Delegacia) > 0,  'Descentralizadas',
+    If(Len(_SR) > 0,         'Superintendências',
+    If(WildMatch(_Segs, '/PF/*'), 'Centrais',
+    'Sem classificação'))))
+        AS _Grupo
+;
+// Camada 1: flags de DPJ na delegacia e de DPF na SR
+LOAD
+    [%UNIDADE_KEY],
+    _Sigla,
+    _Segs,
+    _SR,
+    _Delegacia,
+    _BaseAncora,
+    _TipoBase,
+    _EspAncora,
+    _TipoEsp,
+    If(Len(_Delegacia) > 0, ApplyMap('MAP_DELEGACIA_TEM_DPJ', _Delegacia, 'Não'))
+        AS _TemDPJ,
+    If(Len(_SR) > 0, ApplyMap('MAP_SR_TEM_DPF', _SR, 'Não'))
+        AS _SRTemDPF
+RESIDENT TEMP_CLASSIFICACAO_UNIDADE;
+
+DROP TABLE TEMP_CLASSIFICACAO_UNIDADE;
+
+// -----------------------------------------------------------------------------
+// Passo 4: conferência (substitui a planilha) e resumo
+// -----------------------------------------------------------------------------
+// Unidades duplicadas por sigla (deve dar 0)
+TEMP_CHECK_UNIDADES:
+LOAD
+    Count(_Sigla)          AS _QtdLinhas,
+    Count(DISTINCT _Sigla) AS _QtdSiglas
+RESIDENT DIM_HIERARQUIA_UNIDADE_CORP;
+
+LET vQtdLinhasClassif = Peek('_QtdLinhas', 0, 'TEMP_CHECK_UNIDADES');
+LET vQtdSiglasClassif = Peek('_QtdSiglas', 0, 'TEMP_CHECK_UNIDADES');
+TRACE >>> DIM_HIERARQUIA_UNIDADE_CORP: $(vQtdLinhasClassif) linhas, $(vQtdSiglasClassif) siglas distintas;
+DROP TABLE TEMP_CHECK_UNIDADES;
+
+// Classificação completa, com a sigla, para conferência:
+// $(vCaminhoTabelasTeste)CLASSIFICACAO_DIM_HIERARQUIA_UNIDADE_CORP.csv
+CALL StoreCsv('DIM_HIERARQUIA_UNIDADE_CORP', '$(vCaminhoTabelasTeste)CLASSIFICACAO_');
+
+// Totais por tipo e PJ/NPJ:
+// $(vCaminhoTabelasTeste)RESUMO_CLASSIFICACAO_UNIDADES.csv
+RESUMO_CLASSIFICACAO_UNIDADES:
+NoConcatenate
+LOAD
+    [Tipo da Unidade] AS [Resumo Tipo],
+    [PJ/NPJ]          AS [Resumo PJ/NPJ],
+    Count(_Sigla)     AS [Resumo Quantidade]
+RESIDENT DIM_HIERARQUIA_UNIDADE_CORP
+GROUP BY [Tipo da Unidade], [PJ/NPJ];
+
+CALL StoreAndDropCsv('RESUMO_CLASSIFICACAO_UNIDADES', '$(vCaminhoTabelasTeste)');
+
+// -----------------------------------------------------------------------------
+// Passo 5 (opcional): auditoria contra o gabarito
+// -----------------------------------------------------------------------------
+// Compara o grupo (Centrais, Superintendências, Descentralizadas, Bases), o PJ/NPJ
+// e a Unificada. A Sigla Raiz saiu do modelo e não é mais comparada.
+IF $(vAuditarClassificacaoUnidades) = 1 THEN
+
+    TRACE >>> Auditoria da classificação contra $(vArquivoGabaritoUnidades);
+
+    // Se as siglas com acento (PLANTÃO, 1º CPD) aparecerem como "SÓ NA DIM" e
+    // "SÓ NO GABARITO" ao mesmo tempo, o CSV não está em UTF-8: trocar utf8
+    // por codepage is 1252.
+    GABARITO_UNIDADES:
+    NoConcatenate
+    LOAD
+        Trim([Unidade Sigla]) AS _GabSigla,
+        If(Len(Trim([Unidades Centrais])) > 0,         'Centrais',
+        If(Len(Trim([Unidades Regionais])) > 0,        'Superintendências',
+        If(Len(Trim([Bases])) > 0,                     'Bases',
+        If(Len(Trim([Unidades Descentralizadas])) > 0, 'Descentralizadas',
+        'Sem classificação'))))                        AS _GabTipo,
+        Trim([PJ/NPJ])                  AS _GabPJ,
+        Trim([Unidade Sigla Unificada]) AS _GabUnificada
+    FROM [$(vArquivoGabaritoUnidades)]
+    (txt, utf8, embedded labels, delimiter is ';', msq);
+
+    MAP_GAB_TIPO:      MAPPING LOAD _GabSigla, _GabTipo      RESIDENT GABARITO_UNIDADES;
+    MAP_GAB_PJ:        MAPPING LOAD _GabSigla, _GabPJ        RESIDENT GABARITO_UNIDADES;
+    MAP_GAB_UNIFICADA: MAPPING LOAD _GabSigla, _GabUnificada RESIDENT GABARITO_UNIDADES;
+
+    AUDIT_CLASSIFICACAO_UNIDADES:
+    NoConcatenate
+    LOAD *
+    WHERE Len([Divergências]) > 0;
+    LOAD
+        *,
+        If([Tipo Gabarito] = 'AUSENTE',
+            'SÓ NA DIM; ',
+            If([Tipo Regra]      <> [Tipo Gabarito],      'TIPO; ')
+            & If([PJ Regra]        <> [PJ Gabarito],        'PJ/NPJ; ')
+            & If([Unificada Regra] <> [Unificada Gabarito], 'UNIFICADA; '))
+        & If([Tipo Regra] = 'Sem classificação', 'SEM CLASSIFICAÇÃO; ')
+        & If([Tipo Regra] = 'Descentralizadas' and [Delegacia Tem DPJ] = 'Não'
+             and WildMatch(_SegsAud, '*/DELEX/*'), 'DELEX EM DPF SEM DPJ; ')
+            AS [Divergências]
+    ;
+    LOAD
+        _Sigla                     AS [Sigla],
+        _Grupo                     AS [Tipo Regra],
+        [Tipo da Unidade]          AS [Tipo da Unidade Regra],
+        ApplyMap('MAP_GAB_TIPO', _Sigla, 'AUSENTE')      AS [Tipo Gabarito],
+        [PJ/NPJ]                   AS [PJ Regra],
+        ApplyMap('MAP_GAB_PJ', _Sigla, 'AUSENTE')        AS [PJ Gabarito],
+        [Unidade Sigla Unificada]  AS [Unificada Regra],
+        ApplyMap('MAP_GAB_UNIFICADA', _Sigla, 'AUSENTE') AS [Unificada Gabarito],
+        _Delegacia                 AS [Delegacia],
+        _TemDPJ                    AS [Delegacia Tem DPJ],
+        _Segs                      AS _SegsAud
+    RESIDENT DIM_HIERARQUIA_UNIDADE_CORP;
+
+    // Siglas que estão no gabarito e não estão na DIM_UNIDADE ativa
+    CONCATENATE (AUDIT_CLASSIFICACAO_UNIDADES)
+    LOAD
+        _GabSigla     AS [Sigla],
+        _GabTipo      AS [Tipo Gabarito],
+        _GabPJ        AS [PJ Gabarito],
+        _GabUnificada AS [Unificada Gabarito],
+        'SÓ NO GABARITO; ' AS [Divergências]
+    RESIDENT GABARITO_UNIDADES
+    WHERE Not Exists(_Sigla, _GabSigla);
+
+    LET vQtdDivergenciasClassif = NoOfRows('AUDIT_CLASSIFICACAO_UNIDADES');
+    TRACE >>> AUDIT_CLASSIFICACAO_UNIDADES: $(vQtdDivergenciasClassif) linhas com divergência;
+
+    DROP FIELD _SegsAud FROM AUDIT_CLASSIFICACAO_UNIDADES;
+    CALL StoreAndDropCsv('AUDIT_CLASSIFICACAO_UNIDADES', '$(vCaminhoTabelasTeste)');
+    DROP TABLE GABARITO_UNIDADES;
+
+END IF
+
+// -----------------------------------------------------------------------------
+// Passo 6: gravação
+// -----------------------------------------------------------------------------
+DROP FIELDS _Sigla, _Segs, _Grupo, _Delegacia, _TemDPJ FROM DIM_HIERARQUIA_UNIDADE_CORP;
+
+CALL StoreAndDrop('DIM_HIERARQUIA_UNIDADE_CORP', '$(vCaminhoTransformadosV3)');
+
+// Mantidos do 0720 anterior (as TEMP não são mais usadas depois daqui)
+DROP TABLE TEMP_DIM_SERVIDOR_ATIVO;
+
+DROP TABLE TEMP_DIM_UNIDADE;
+
+LET vQtdLinhasClassif = ;
+LET vQtdSiglasClassif = ;
+LET vQtdDivergenciasClassif = ;
+// vListaEspecializadas, vListaBases, vListaBasesComAvancadas e MAP_SR_TEM_DPF
+// ficam para o 0721.
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Concluída carga DIM_HIERARQUIA_UNIDADE_CORP (classificação automática);
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;

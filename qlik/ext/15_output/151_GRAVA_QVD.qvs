@@ -32,8 +32,6 @@ TRACE >>> Gravando QVD TEMP_DIM_SERVIDOR_ATIVO;
 CALL StoreAndDrop('TEMP_DIM_SERVIDOR_ATIVO', '$(vCaminhoExtraidosV2)'); //
 TRACE >>> Gravando QVD TEMP_DIM_UNIDADE;
 CALL StoreAndDrop('TEMP_DIM_UNIDADE', '$(vCaminhoExtraidosV2)'); //
-TRACE >>> Gravando QVD TEMP_DIM_HIERARQUIA_TECNICA;
-CALL StoreAndDrop('TEMP_DIM_HIERARQUIA_TECNICA', '$(vCaminhoExtraidosV2)'); //
 TRACE >>> Gravando QVD TEMP_DIM_CIRCUNSCRICAO_PF;
 CALL StoreAndDrop('TEMP_DIM_CIRCUNSCRICAO_PF', '$(vCaminhoExtraidosV2)'); //
 TRACE >>> Gravando QVD TEMP_TB_MUNICIPIOS_BRASIL;

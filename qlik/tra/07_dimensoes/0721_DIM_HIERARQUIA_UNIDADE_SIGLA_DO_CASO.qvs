@@ -1,243 +1,204 @@
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 TRACE >>> Carregando DIM_HIERARQUIA_UNIDADE_SIGLA_DO_CASO;
-TRACE >>> da TEMP_DIM_CASO;
+TRACE >>> da LINK_TABLE_APREENSOES_OPERACOES_CASOS;
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 //-----------------------------------------------------------------------------------------------
-// Dimensões para filtrar unidades Superintendências, Especializadas, Bases e Descentralizadas
-// por Unidade Sigla do Caso
+// Classificação da Unidade Sigla do Caso (Centrais, Superintendências, Descentralizadas,
+// Bases, Especializadas) — campos com o sufixo "do Caso".
+//
+// Proposta 2026-11-25 (artifacts/propostas/2026-11-25_CLASSIFICACAO_UNIDADES),
+// campos revistos conforme docs/DIMENSOES_NOVA_HIERARQUIAS.md. Validada em 2026-12-06.
+//
+// ORDEM: depois do 0720, que define vListaEspecializadas, vListaBases,
+// vListaBasesComAvancadas e o MAP_SR_TEM_DPF.
+//
+// A unidade do caso pode estar extinta e não ter hierarquia na DIM_UNIDADE, por isso
+// as regras usam o texto da sigla, segmento a segmento (posição 1 = a própria unidade,
+// a última = a UF). As regras são as mesmas do 0720:
+//   Base          : segmento mais à direita com código de vListaBases ('X/*' e '*/X/*').
+//                   Na FICCO, a filha direta ('*/FICCO/*', base avançada) é a âncora;
+//                   as subunidades dela ('*/*/FICCO/*') ficam com ela.
+//   Descentralizada: antepenúltimo segmento = 'DPF' ('DPF/XXX/UF' e '*/DPF/XXX/UF').
+//   SR            : termina em 'SR/PF/UF' ('SR/PF/*' e '*/SR/PF/*').
+//   Central       : termina em 'PF' ('PF' e '*/PF').
+//   Especializada : segmento mais à direita com código de vListaEspecializadas
+//                   (DRE/SCV/DRPJ/SR/PF/RJ -> DRE); as unidades das bases ficam de fora.
+// Tipo da Unidade do Caso (não sobreposto, nesta ordem): Bases, Descentralizadas,
+// Superintendências com Descentralizadas (a SR tem DPF na DIM_UNIDADE),
+// Superintendências sem Descentralizadas, Centrais, Sem classificação — todos com
+// o sufixo " do Caso".
+// [SR do Caso] fica nula nas DPF e bases; [DPF do Caso] fica nula nas bases.
 //-----------------------------------------------------------------------------------------------
 
-// Passo 1: Extrai apenas os valores distintos da tabela de 12M linhas.
-// Sem expressões complexas — somente leitura de uma coluna, muito mais rápido.
+// Passo 1: valores distintos da link table (conjunto pequeno)
 TEMP_SIGLA_DO_CASO:
 LOAD DISTINCT "Unidade Sigla do Caso"
 RESIDENT LINK_TABLE_APREENSOES_OPERACOES_CASOS
 WHERE LEN(TRIM("Unidade Sigla do Caso")) > 0;
 
-// Passo 2: Calcula todas as hierarquias sobre o conjunto pequeno de valores distintos,
-// usando Preceding LOAD para calcular flags intermediários uma única vez e reutilizá-los.
+// Passo 2: uma linha por segmento da sigla, com a posição
+TEMP_SEGMENTOS_SIGLA_DO_CASO:
+NoConcatenate
+LOAD
+    [Unidade Sigla do Caso],
+    IterNo() AS _Pos,
+    Upper(Trim(SubField(Trim([Unidade Sigla do Caso]), '/', IterNo()))) AS _Seg
+RESIDENT TEMP_SIGLA_DO_CASO
+WHILE IterNo() <= SubStringCount(Trim([Unidade Sigla do Caso]), '/') + 1;
+
+DROP TABLE TEMP_SIGLA_DO_CASO;
+
+// Passo 3: posição (mais à direita = mais perto da raiz) da base e da especializada
+TEMP_POSICOES_SIGLA_DO_CASO:
+NoConcatenate
+LOAD
+    [Unidade Sigla do Caso],
+    Alt(Max(If(WildMatch(_Seg, $(vListaBases)) > 0,          _Pos)), 0) AS _PosBase,
+    Alt(Max(If(WildMatch(_Seg, $(vListaEspecializadas)) > 0, _Pos)), 0) AS _PosEsp
+RESIDENT TEMP_SEGMENTOS_SIGLA_DO_CASO
+GROUP BY [Unidade Sigla do Caso];
+
+DROP TABLE TEMP_SEGMENTOS_SIGLA_DO_CASO;
+
+// Passo 4: classificação
 DIM_HIERARQUIA_UNIDADE_SIGLA_DO_CASO:
+NoConcatenate
+// Camada 5: campos finais
 LOAD
     AutoNumberHash128([Unidade Sigla do Caso])
         AS [%UNIDADE_KEY],
     [Unidade Sigla do Caso],
 
-    // Tipo da Unidade
-    IF([_isBase] > 0, 'Base',
-        PICK([_isTipoOrg],
-            'Órgãos Centrais', 'Órgãos Centrais',
-            'Órgãos Regionais', 'Órgãos Regionais',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-            'Delegacias Especializadas', 'Delegacias Especializadas',
-			'Delegacias Descentralizadas', 'Delegacias Descentralizadas'
-        )
-    )
-        AS "Tipo da Unidade do Caso",
+    _Tipo & ' do Caso' AS [Tipo da Unidade do Caso],
 
-    // Órgão Central
-    IF([_isBase] = 0, IF([_isCentral] > 0, 'Sim', 'Não'))
-        AS "É Órgão Central",
-    IF([_isBase] = 0, IF([_isCentral] > 0, [Unidade Sigla do Caso], ''))
-        AS "Órgão Central",
+    // Centrais
+    If(_Grupo = 'Centrais', 'Sim', 'Não')                    AS [É Unidade Central do Caso],
+    If(_Grupo = 'Centrais', [Unidade Sigla do Caso])         AS [Unidade Central do Caso],
 
-    // Órgão Regional
-    IF([_isBase] = 0, IF([_isRegional] > 0, 'Sim', 'Não'))
-        AS "É Órgão Regional",
-    IF([_isBase] = 0, IF([_isRegional] > 0, [Unidade Sigla do Caso], ''))
-        AS "Órgão Regional",
+    // Superintendências (com e sem descentralizadas)
+    If(_Grupo = 'Superintendências', 'Sim', 'Não')           AS [É Unidade da SR do Caso],
+    If(_Grupo = 'Superintendências', [Unidade Sigla do Caso]) AS [Unidade da SR do Caso],
+    If(_Grupo = 'Superintendências', _SR)                    AS [SR do Caso],
 
-    // Delegacia Descentralizada
-    IF([_isBase] = 0, IF([_isDPF] > 0, 'Sim', 'Não'))
-        AS "É Órgão Delegacia Descentralizada",
-    IF([_isBase] = 0, IF([_isDPF] > 0, [Unidade Sigla do Caso], ''))
-        AS "Órgão Delegacia Descentralizada",
+    // Descentralizadas
+    If(_Grupo = 'Descentralizadas', 'Sim', 'Não')            AS [É Unidade da DPF do Caso],
+    If(_Grupo = 'Descentralizadas', [Unidade Sigla do Caso]) AS [Unidade da DPF do Caso],
+    If(_Grupo = 'Descentralizadas', _DPF)                    AS [DPF do Caso],
 
-    // Órgão Base
-    IF([_isBase] > 0, 'Sim', 'Não')
-        AS "É Órgão Base",
-    IF([_isBase] > 0, [Unidade Sigla do Caso], '')
-        AS "Órgão Base",
-    PICK(1 + [_baseNome],
-        'NÃO BASE',
-        'BABC',          'BABC',
-        'BAC',           'BAC',
-        'BASEPLATANOS',  'BASEPLATANOS',
-        'BEMIG',         'BEMIG',
-        'BRBA',          'BRBA',
-        'FICCO',         'FICCO',
-        'GIASE',         'GIASE',
-        'GISE',          'GISE',
-        'GISECONT',      'GISECONT',
-        'BASEQUADRANTE', 'BASEQUADRANTE',
-        'BASELACOR',     'BASELACOR'
-    )
-        AS "Base",
+    // Bases
+    If(_Grupo = 'Bases', 'Sim', 'Não')                       AS [É Unidade da Base do Caso],
+    If(_Grupo = 'Bases', [Unidade Sigla do Caso])            AS [Unidade da Base do Caso],
+    If(_Grupo = 'Bases', _BaseAncora)                        AS [Base do Caso],
+    If(_Grupo = 'Bases', _TipoBase)                          AS [Tipo da Base do Caso],
 
-    // Delegacia Especializada PJ (agrupada)
-    IF([_isEspPJ] > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É Delegacia Especializada PJ",
-    IF([_isEspPJ] > 0, IF([_isBase] = 0, [Unidade Sigla do Caso], ''))
-        AS "Órgão Especializada PJ",
-    IF([_isBase] = 0,
-        PICK(1 + [_isEspPJ],
-            'NÃO ESPECIALIZADA',
-            'DELECIBER', 'DELECIBER',
-            'DELECOR',   'DELECOR',
-            'DELEFAZ',   'DELEFAZ',
-            'DELEINQUE', 'DELEINQUE',
-            'DELEPAT',   'DELEPAT',
-            'DELEPREV',  'DELEPREV',
-            'DELINST',   'DELINST',
-            'DMA',       'DMA',
-            'DRE',       'DRE'
-        )
-    )
-        AS "Delegacia Especializada PJ",
+    // Especializadas (fora das bases)
+    If(Len(_EspSemBase) > 0, 'Sim', 'Não')                   AS [É Especializada do Caso],
+    If(Len(_EspSemBase) > 0, [Unidade Sigla do Caso])        AS [Unidade da Especializada do Caso],
+    If(Len(_EspSemBase) > 0, _EspAncora)                     AS [Especializada do Caso],
+    _EspSemBase                                              AS [Tipo da Especializada do Caso],
+    If(_EspSemBase = 'DELECIBER', 'Sim', 'Não') AS [É DELECIBER do Caso],
+    If(_EspSemBase = 'DELECOR',   'Sim', 'Não') AS [É DELECOR do Caso],
+    If(_EspSemBase = 'DELEFAZ',   'Sim', 'Não') AS [É DELEFAZ do Caso],
+    If(_EspSemBase = 'DELEPAT',   'Sim', 'Não') AS [É DELEPAT do Caso],
+    If(_EspSemBase = 'DELEPREV',  'Sim', 'Não') AS [É DELEPREV do Caso],
+    If(_EspSemBase = 'DRE',       'Sim', 'Não') AS [É DRE do Caso],
+    If(_EspSemBase = 'DELINST',   'Sim', 'Não') AS [É DELINST do Caso],
+    If(_EspSemBase = 'DMA',       'Sim', 'Não') AS [É DMA do Caso],
+    If(_EspSemBase = 'DELEINQUE', 'Sim', 'Não') AS [É DELEINQUE do Caso],
 
-    // Flags individuais de especializadas
-    IF([_isDELECIBER] > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELECIBER",
-    IF([_isDELECOR]   > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELECOR",
-    IF([_isDELEFAZ]   > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELEFAZ",
-    IF([_isDELEPAT]   > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELEPAT",
-    IF([_isDELEPREV]  > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELEPREV",
-    IF([_isDRE]       > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DRE",
-    IF([_isDELINST]   > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELINST",
-    IF([_isDMA]       > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DMA",
-    IF([_isDELEINQUE] > 0, IF([_isBase] = 0, 'Sim', 'Não'))
-        AS "É DELEINQUE",
+    // Bases específicas
+    If(_TipoBase = 'FICCO',        'Sim', 'Não') AS [É FICCO do Caso],
+    If(_TipoBase = 'GISE',         'Sim', 'Não') AS [É GISE do Caso],
+    If(_TipoBase = 'BEMIG',        'Sim', 'Não') AS [É BEMIG do Caso],
+    If(_TipoBase = 'BABC',         'Sim', 'Não') AS [É BABC do Caso],
+    If(_TipoBase = 'BAC',          'Sim', 'Não') AS [É BAC do Caso],
+    If(_TipoBase = 'BASEPLATANOS', 'Sim', 'Não') AS [É BASEPLATANOS do Caso],
+    If(_TipoBase = 'GIASE',        'Sim', 'Não') AS [É GIASE do Caso],
+    If(_TipoBase = 'LAFIN',        'Sim', 'Não') AS [É LAFIN do Caso],
+    If(_TipoBase = 'GISECONT',     'Sim', 'Não') AS [É GISECONT do Caso],
+    If(_TipoBase = 'BASELACOR',    'Sim', 'Não') AS [É BASELACOR do Caso],
 
-    // Flags de bases específicas (sem filtro de base — comportamento original mantido)
-    IF(WildMatch([Unidade Sigla do Caso], 'FICCO/*', '*/FICCO/*') > 0, 'Sim', 'Não')
-        AS "É FICCO",
-    IF(WildMatch([Unidade Sigla do Caso], 'GISE/*',  '*/GISE/*')  > 0, 'Sim', 'Não')
-        AS "É GISE",
-    IF(WildMatch([Unidade Sigla do Caso], 'BEMIG/*', '*/BEMIG/*') > 0, 'Sim', 'Não')
-        AS "É BEMIG",
-
-    PICK(1 + WildMatch([Unidade Sigla do Caso], 'NÃO ESPECIALIZADA OU BASE',
-        '*FICCO/*', '*GISE/*', '*BEMIG/*', '*DELECIBER/*', '*DELECOR/*',
-        '*DELEFAZ/*', '*DELEINQUE/*', '*DELEPAT/*', '*DELEPREV/*',
-        '*DELINST/*', '*DMA/*', '*DRE/*'),
-        'Outras',
-        'FICCO', 'GISE', 'BEMIG', 'DELECIBER', 'DELECOR',
-        'DELEFAZ', 'DELEINQUE', 'DELEPAT', 'DELEPREV',
-        'DELINST', 'DMA', 'DRE'
-    )
-        AS "Especializadas e Bases";
-
-// Preceding LOAD: calcula flags intermediários — cada WildMatch é avaliado uma única vez.
+    // Nome da base ou da especializada; senão 'Outras'
+    If(_Grupo = 'Bases', _TipoBase,
+        If(Len(_EspSemBase) > 0, _EspSemBase, 'Outras'))
+        AS [Tipo da Especializada e da Base do Caso]
+;
+// Camada 4: tipo final e especializada fora das bases
+LOAD
+    *,
+    If(_Grupo = 'Superintendências',
+        If(ApplyMap('MAP_SR_TEM_DPF', _SR, 'Não') = 'Sim',
+            'Superintendências com Descentralizadas', 'Superintendências sem Descentralizadas'),
+        _Grupo)
+        AS _Tipo,
+    If(_Grupo <> 'Bases', _TipoEsp) AS _EspSemBase
+;
+// Camada 3: grupo (não sobreposto) e sigla da base
+LOAD
+    *,
+    If(_PosBase > 0, 'Bases',
+    If(Len(_DPF) > 0, 'Descentralizadas',
+    If(Len(_SR) > 0,  'Superintendências',
+    If(SubField(_U, '/', -1) = 'PF', 'Centrais',
+    'Sem classificação'))))
+        AS _Grupo,
+    // Sigla a partir do segmento _PosBaseAnc
+    If(_PosBaseAnc = 1, _T,
+        If(_PosBaseAnc > 1, Mid(_T, Index(_T, '/', _PosBaseAnc - 1) + 1)))
+        AS _BaseAncora
+;
+// Camada 2: âncoras de DPF, SR e especializada; nomes
+LOAD
+    *,
+    If(SubField(_U, '/', -3) = 'DPF',
+        SubField(_T, '/', -3) & '/' & SubField(_T, '/', -2) & '/' & SubField(_T, '/', -1))
+        AS _DPF,
+    // Mesmo formato da chave do MAP_SR_TEM_DPF (maiúsculas)
+    If(SubField(_U, '/', -3) = 'SR' and SubField(_U, '/', -2) = 'PF',
+        'SR/PF/' & SubField(_U, '/', -1))
+        AS _SR,
+    // Filha direta da FICCO (base avançada) é a âncora
+    If(_PosBase > 0,
+        If(WildMatch(SubField(_U, '/', _PosBase), $(vListaBasesComAvancadas)) > 0 and _PosBase > 1,
+            _PosBase - 1,
+            _PosBase),
+        0)
+        AS _PosBaseAnc,
+    If(_PosBase > 0,
+        PurgeChar(Pick(WildMatch(SubField(_U, '/', _PosBase), $(vListaBases)), $(vListaBases)), '*'))
+        AS _TipoBase,
+    If(_PosEsp = 1, _T,
+        If(_PosEsp > 1, Mid(_T, Index(_T, '/', _PosEsp - 1) + 1)))
+        AS _EspAncora,
+    If(_PosEsp > 0,
+        PurgeChar(Pick(WildMatch(SubField(_U, '/', _PosEsp), $(vListaEspecializadas)), $(vListaEspecializadas)), '*'))
+        AS _TipoEsp
+;
+// Camada 1: texto tratado
 LOAD
     [Unidade Sigla do Caso],
+    Trim([Unidade Sigla do Caso])        AS _T,
+    Upper(Trim([Unidade Sigla do Caso])) AS _U,
+    _PosBase,
+    _PosEsp
+RESIDENT TEMP_POSICOES_SIGLA_DO_CASO;
 
-    // Flag de base (reutilizado em ~15 campos acima)
-    WildMatch([Unidade Sigla do Caso],
-        'BABC/*',         'BAC/*',          'BASEPLATANOS/*', 'BEMIG/*',
-        'BRBA/*',         'FICCO/*',        'GIASE/*',        'GISE/*',
-        'GISECONT/*',     'BASEQUADRANTE/*','BASELACOR/*',
-        '*/BABC/*',       '*/BAC/*',        '*/BASEPLATANOS/*','*/BEMIG/*',
-        '*/BRBA/*',       '*/FICCO/*',      '*/GIASE/*',      '*/GISE/*',
-        '*/GISECONT/*',   '*/BASEQUADRANTE/*','*/BASELACOR/*'
-    )
-        AS [_isBase],
+DROP TABLE TEMP_POSICOES_SIGLA_DO_CASO;
 
-    // Posição da base para campo "Base" (pares: padrão_direto, padrão_hierárquico)
-    WildMatch([Unidade Sigla do Caso],
-        'BABC/*',          '*/BABC/*',
-        'BAC/*',           '*/BAC/*',
-        'BASEPLATANOS/*',  '*/BASEPLATANOS/*',
-        'BEMIG/*',         '*/BEMIG/*',
-        'BRBA/*',          '*/BRBA/*',
-        'FICCO/*',         '*/FICCO/*',
-        'GIASE/*',         '*/GIASE/*',
-        'GISE/*',          '*/GISE/*',
-        'GISECONT/*',      '*/GISECONT/*',
-        'BASEQUADRANTE/*', '*/BASEQUADRANTE/*',
-        'BASELACOR/*',     '*/BASELACOR/*'
-    )
-        AS [_baseNome],
+// Totais por tipo, para conferência:
+// $(vCaminhoTabelasTeste)RESUMO_CLASSIFICACAO_UNIDADES_DO_CASO.csv
+RESUMO_CLASSIFICACAO_UNIDADES_DO_CASO:
+NoConcatenate
+LOAD
+    [Tipo da Unidade do Caso]      AS [Resumo Tipo do Caso],
+    Count([Unidade Sigla do Caso]) AS [Resumo Quantidade do Caso]
+RESIDENT DIM_HIERARQUIA_UNIDADE_SIGLA_DO_CASO
+GROUP BY [Tipo da Unidade do Caso];
 
-    // Tipo de órgão para PICK em "Tipo da Unidade do Caso"
-    // (correção de bug: vírgula faltando entre 'DPF/*' e '*/DPF/*' no original)
-    WildMatch([Unidade Sigla do Caso],
-        'PF', '*/PF',
-        'SR/PF/*', '*/SR/PF/*',
-		'DELECIBER/*', '*/DELECIBER/*',
-        'DELECOR/*',   '*/DELECOR/*',
-        'DELEFAZ/*',   '*/DELEFAZ/*',
-        'DELEINQUE/*', '*/DELEINQUE/*',
-        'DELEPAT/*',   '*/DELEPAT/*',
-        'DELEPREV/*',  '*/DELEPREV/*',
-        'DELINST/*',   '*/DELINST/*',
-        'DMA/*',       '*/DMA/*',
-        'DRE/*',       '*/DRE/*',
-        'DPF/*', '*/DPF/*'
-    )
-        AS [_isTipoOrg],
-
-    WildMatch([Unidade Sigla do Caso], 'PF', '*/PF')
-        AS [_isCentral],
-    WildMatch([Unidade Sigla do Caso], 'SR/PF/*', '*/SR/PF/*')
-        AS [_isRegional],
-    WildMatch([Unidade Sigla do Caso], 'DPF/*', '*/DPF/*')
-        AS [_isDPF],
-
-    // Especializada PJ — posição usada tanto no flag booleano quanto no PICK do nome
-    WildMatch([Unidade Sigla do Caso],
-        'DELECIBER/*', '*/DELECIBER/*',
-        'DELECOR/*',   '*/DELECOR/*',
-        'DELEFAZ/*',   '*/DELEFAZ/*',
-        'DELEINQUE/*', '*/DELEINQUE/*',
-        'DELEPAT/*',   '*/DELEPAT/*',
-        'DELEPREV/*',  '*/DELEPREV/*',
-        'DELINST/*',   '*/DELINST/*',
-        'DMA/*',       '*/DMA/*',
-        'DRE/*',       '*/DRE/*'
-    )
-        AS [_isEspPJ],
-
-    // Flags individuais de delegacias especializadas
-    WildMatch([Unidade Sigla do Caso], 'DELECIBER/*', '*/DELECIBER/*')
-        AS [_isDELECIBER],
-    WildMatch([Unidade Sigla do Caso], 'DELECOR/*',   '*/DELECOR/*')
-        AS [_isDELECOR],
-    WildMatch([Unidade Sigla do Caso], 'DELEFAZ/*',   '*/DELEFAZ/*')
-        AS [_isDELEFAZ],
-    WildMatch([Unidade Sigla do Caso], 'DELEPAT/*',   '*/DELEPAT/*')
-        AS [_isDELEPAT],
-    WildMatch([Unidade Sigla do Caso], 'DELEPREV/*',  '*/DELEPREV/*')
-        AS [_isDELEPREV],
-    WildMatch([Unidade Sigla do Caso], 'DRE/*',       '*/DRE/*')
-        AS [_isDRE],
-    WildMatch([Unidade Sigla do Caso], 'DELINST/*',   '*/DELINST/*')
-        AS [_isDELINST],
-    WildMatch([Unidade Sigla do Caso], 'DMA/*',       '*/DMA/*')
-        AS [_isDMA],
-    WildMatch([Unidade Sigla do Caso], 'DELEINQUE/*', '*/DELEINQUE/*')
-        AS [_isDELEINQUE]
-
-RESIDENT TEMP_SIGLA_DO_CASO;
-
-DROP TABLE TEMP_SIGLA_DO_CASO;
+CALL StoreAndDropCsv('RESUMO_CLASSIFICACAO_UNIDADES_DO_CASO', '$(vCaminhoTabelasTeste)');
 
 CALL StoreAndDrop('DIM_HIERARQUIA_UNIDADE_SIGLA_DO_CASO', '$(vCaminhoTransformadosV3)');
 
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 TRACE >>> Concluída carga DIM_HIERARQUIA_UNIDADE_SIGLA_DO_CASO;
-TRACE >>> da TEMP_DIM_CASO;
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
-

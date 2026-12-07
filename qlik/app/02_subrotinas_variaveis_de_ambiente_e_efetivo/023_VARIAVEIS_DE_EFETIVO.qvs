@@ -207,21 +207,67 @@ SET vConjSemRelDatas =
     ,[Proc_Data Data Ano-Mês] =
 ;
 
-SET vConjTotalComRelUnidades= 
+// Atualizado em 2026-12-06 (classificação automática das unidades, tra 0720/0721).
+SET vConjTotalComRelUnidades=
     [Base]
+    ,[Base do Caso]
     ,[Caminho Unidade Sigla]
-    ,[Delegacia Especializada PJ]
     ,[Descrição Unidade Sigla]
-    ,[É Base]
-    ,[É Delegacia Especializada PJ]
+    ,[DPF]
+    ,[DPF do Caso]
+    ,[É BABC do Caso]
+    ,[É BAC do Caso]
+    ,[É BASELACOR do Caso]
+    ,[É BASEPLATANOS do Caso]
+    ,[É BEMIG do Caso]
+    ,[É DELECIBER do Caso]
+    ,[É DELECOR do Caso]
+    ,[É DELEFAZ do Caso]
+    ,[É DELEINQUE do Caso]
+    ,[É DELEPAT do Caso]
+    ,[É DELEPREV do Caso]
+    ,[É DELINST do Caso]
+    ,[É DMA do Caso]
+    ,[É DRE do Caso]
+    ,[É Especializada do Caso]
+    ,[É FICCO do Caso]
+    ,[É GIASE do Caso]
+    ,[É GISE do Caso]
+    ,[É GISECONT do Caso]
+    ,[É LAFIN do Caso]
     ,[É Unidade Central]
-    ,[É Unidade Descentralizada]
-    ,[É Unidade Regional]
+    ,[É Unidade Central do Caso]
+    ,[É Unidade da BABC]
+    ,[É Unidade da BAC]
+    ,[É Unidade da Base]
+    ,[É Unidade da Base do Caso]
+    ,[É Unidade da BASELACOR]
+    ,[É Unidade da BASEPLATANOS]
+    ,[É Unidade da BEMIG]
+    ,[É Unidade da DELECIBER]
+    ,[É Unidade da DELECOR]
+    ,[É Unidade da DELEFAZ]
+    ,[É Unidade da DELEINQUE]
+    ,[É Unidade da DELEPAT]
+    ,[É Unidade da DELEPREV]
+    ,[É Unidade da DELINST]
+    ,[É Unidade da DMA]
+    ,[É Unidade da DPF]
+    ,[É Unidade da DPF do Caso]
+    ,[É Unidade da DRE]
+    ,[É Unidade da Especializada]
+    ,[É Unidade da FICCO]
+    ,[É Unidade da GIASE]
+    ,[É Unidade da GISE]
+    ,[É Unidade da GISECONT]
+    ,[É Unidade da LAFIN]
+    ,[É Unidade da SR]
+    ,[É Unidade da SR do Caso]
+    ,[Especializada]
+    ,[Especializada do Caso]
     ,[GestãoBens Apreensão Unidade Cidade]
     ,[GestãoBens Apreensão Unidade Sigla]
     ,[GestãoBens Apreensão Unidade UF]
-    ,[Hierarquia Administrativa]
-    ,[Hierarquia Técnica]
     ,[ID_UNIDADE]
     ,[Nível]
     ,[Pertence a Unidade ID]
@@ -231,24 +277,43 @@ SET vConjTotalComRelUnidades=
     ,[Proc. Unidade UF]
     ,[Servidor Unidade Exercício]
     ,[Servidor Unidade Lotação]
-    ,[Unidade Abrangência]
+    ,[SR]
+    ,[SR do Caso]
+    ,[Tipo da Base]
+    ,[Tipo da Base do Caso]
+    ,[Tipo da Especializada]
+    ,[Tipo da Especializada do Caso]
+    ,[Tipo da Especializada e da Base]
+    ,[Tipo da Especializada e da Base do Caso]
+    ,[Tipo da Unidade]
+    ,[Tipo da Unidade do Caso]
     ,[Unidade Adicional Fronteira]
+    ,[Unidade Central]
+    ,[Unidade Central do Caso]
     ,[Unidade Central Investigativa]
     ,[Unidade Central Não Investigativa]
-    ,[Unidade Central]
+    ,[Unidade Circunscrição]
     ,[Unidade Circunscrição Município Sede]
     ,[Unidade Circunscrição UF Sede]
-    ,[Unidade Circunscrição]
     ,[Unidade Conduz IPL]
+    ,[Unidade da Base]
+    ,[Unidade da Base do Caso]
+    ,[Unidade da DPF]
+    ,[Unidade da DPF do Caso]
+    ,[Unidade da DPF Investigativa]
+    ,[Unidade da DPF Não Investigativa]
+    ,[Unidade da Especializada]
+    ,[Unidade da Especializada do Caso]
+    ,[Unidade da SR]
+    ,[Unidade da SR do Caso]
+    ,[Unidade da SR Investigativa]
+    ,[Unidade da SR Não Investigativa]
     ,[Unidade de Fronteira do Caso]
-    ,[Unidade Descentralizada Investigativa]
-    ,[Unidade Descentralizada Não Investigativa]
-    ,[Unidade Descentralizada]
     ,[Unidade Dotação]
     ,[Unidade Email]
+    ,[Unidade Endereço]
     ,[Unidade Endereço CEP]
     ,[Unidade Endereço UF]
-    ,[Unidade Endereço]
     ,[Unidade Estado Nome]
     ,[Unidade Estado UF]
     ,[Unidade ID]
@@ -259,18 +324,14 @@ SET vConjTotalComRelUnidades=
     ,[Unidade PF Área]
     ,[Unidade PJ/NPJ]
     ,[Unidade Região]
-    ,[Unidade Regional Investigativa]
-    ,[Unidade Regional Não Investigativa]
-    ,[Unidade Regional]
     ,[Unidade Responsável ID]
     ,[Unidade Responsável Sigla]
     ,[Unidade Responsável UF]
+    ,[Unidade Sigla]
     ,[Unidade Sigla da Operação]
     ,[Unidade Sigla do Caso]
-    ,[Unidade Sigla Raiz]
     ,[Unidade Sigla Superior]
     ,[Unidade Sigla Unificada]
-    ,[Unidade Sigla]
     ,[Unidade Sigla1]
     ,[Unidade Sigla2]
     ,[Unidade Sigla3]
@@ -279,9 +340,9 @@ SET vConjTotalComRelUnidades=
     ,[Unidade Sigla6]
     ,[Unidade SIORG]
     ,[Unidade Tipo]
+    ,[Unidade UF]
     ,[Unidade UF da Operação]
     ,[Unidade UF do Caso]
-    ,[Unidade UF]
     ,[UNIDADE_OPERACAO]
 ;
 ////////////////////////////////////////////////////////////////////////////////
@@ -312,28 +373,28 @@ SET vConjServidoresPFSede =
 SET vConjServidoresPFSR = 
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF nas Descentralizadas:
 SET vConjServidoresPFDescentralizadas = 
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF nas Bases:
 SET vConjServidoresPFBases = 
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF nas Delegacias Especializadas PJ:
 SET vConjServidoresPFDelegaciasEspecializadasPJ = 
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 
@@ -362,25 +423,25 @@ SET vConjServidoresNPFSede =
 // Filtro para mostrar somente servidores não pertencentes à PF nas SR:
 SET vConjServidoresNPFSR = 
     [Servidor Cargo Pertence PF] = {'N'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores não pertencentes à PF nas Descentralizadas:
 SET vConjServidoresNPFDescentralizadas = 
     [Servidor Cargo Pertence PF] = {'N'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores não pertencentes à PF nas Bases:
 SET vConjServidoresNPFBases = 
     [Servidor Cargo Pertence PF] = {'N'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores não pertencentes à PF nas Delegacias Especializadas PJ:
 SET vConjServidoresNPFDelegaciasEspecializadasPJ = 
     [Servidor Cargo Pertence PF] = {'N'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 
@@ -417,7 +478,7 @@ SET vConjServidoresPJSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF e em exercício em unidades investigativas nas Descentralizadas:
@@ -425,7 +486,7 @@ SET vConjServidoresPJDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF e em exercício em unidades investigativas nas Bases:
@@ -433,7 +494,7 @@ SET vConjServidoresPJBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF e em exercício em unidades investigativas nas Delegacias Especializadas PJ:
@@ -441,7 +502,7 @@ SET vConjServidoresPJDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -478,7 +539,7 @@ SET vConjServidoresNPJSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF em exercício em não unidades investigativas nas Descentralizadas:
@@ -486,7 +547,7 @@ SET vConjServidoresNPJDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF em exercício em não unidades investigativas nas Bases:
@@ -494,7 +555,7 @@ SET vConjServidoresNPJBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente efetivo policial e administrativo - servidores pertencentes à PF em exercício em não unidades investigativas nas Delegacias Especializadas PJ:
@@ -502,7 +563,7 @@ SET vConjServidoresNPJDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 
@@ -539,7 +600,7 @@ SET vConjServidoresPolSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'POLICIAL'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Policiais Federais nas Descentralizadas:
@@ -547,7 +608,7 @@ SET vConjServidoresPolDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'POLICIAL'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Policiais Federais nas Bases:
@@ -555,7 +616,7 @@ SET vConjServidoresPolBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'POLICIAL'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Policiais Federais nas Delegacias Especializadas PJ:
@@ -563,7 +624,7 @@ SET vConjServidoresPolDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'POLICIAL'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -599,7 +660,7 @@ SET vConjServidoresDPFSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Descentralizadas:
@@ -607,7 +668,7 @@ SET vConjServidoresDPFDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Bases:
@@ -615,7 +676,7 @@ SET vConjServidoresDPFBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Delegacias Especializadas PJ:
@@ -623,7 +684,7 @@ SET vConjServidoresDPFDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF com Sede:
@@ -654,7 +715,7 @@ SET vConjServidoresAPFSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Descentralizadas:
@@ -662,7 +723,7 @@ SET vConjServidoresAPFDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Bases:
@@ -670,7 +731,7 @@ SET vConjServidoresAPFBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Delegacias Especializadas PJ:
@@ -678,7 +739,7 @@ SET vConjServidoresAPFDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF com Sede:
@@ -709,7 +770,7 @@ SET vConjServidoresEPFSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Descentralizadas:
@@ -717,7 +778,7 @@ SET vConjServidoresEPFDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Bases:
@@ -725,7 +786,7 @@ SET vConjServidoresEPFBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Delegacias Especializadas PJ:
@@ -733,7 +794,7 @@ SET vConjServidoresEPFDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF com Sede:
@@ -764,7 +825,7 @@ SET vConjServidoresPPFSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Descentralizadas:
@@ -772,7 +833,7 @@ SET vConjServidoresPPFDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Bases:
@@ -780,7 +841,7 @@ SET vConjServidoresPPFBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Delegacias Especializadas PJ:
@@ -788,7 +849,7 @@ SET vConjServidoresPPFDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF com Sede:
@@ -819,7 +880,7 @@ SET vConjServidoresPCFSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Descentralizadas:
@@ -827,7 +888,7 @@ SET vConjServidoresPCFDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Bases:
@@ -835,7 +896,7 @@ SET vConjServidoresPCFBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Delegacias Especializadas PJ:
@@ -843,7 +904,7 @@ SET vConjServidoresPCFDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos com Sede:
@@ -874,7 +935,7 @@ SET vConjServidoresADMSR =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Descentralizadas:
@@ -882,7 +943,7 @@ SET vConjServidoresADMDescentralizadas =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Bases:
@@ -890,7 +951,7 @@ SET vConjServidoresADMBases =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Delegacias Especializadas PJ:
@@ -898,7 +959,7 @@ SET vConjServidoresADMDelegaciasEspecializadasPJ =
     [Servidor Cargo Pertence PF] = {'S'}
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -938,7 +999,7 @@ SET vConjServidoresPJDPFSR =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Descentralizadas:
@@ -947,7 +1008,7 @@ SET vConjServidoresPJDPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Bases:
@@ -956,7 +1017,7 @@ SET vConjServidoresPJDPFBases =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Delegacias Especializadas PJ:
@@ -965,7 +1026,7 @@ SET vConjServidoresPJDPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF com Sede:
@@ -1000,7 +1061,7 @@ SET vConjServidoresPJAPFSR =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Descentralizadas:
@@ -1009,7 +1070,7 @@ SET vConjServidoresPJAPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Bases:
@@ -1018,7 +1079,7 @@ SET vConjServidoresPJAPFBases =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Delegacias Especializadas PJ:
@@ -1027,7 +1088,7 @@ SET vConjServidoresPJAPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF com Sede:
@@ -1062,7 +1123,7 @@ SET vConjServidoresPJEPFSR =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Descentralizadas:
@@ -1071,7 +1132,7 @@ SET vConjServidoresPJEPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Bases:
@@ -1080,7 +1141,7 @@ SET vConjServidoresPJEPFBases =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Delegacias Especializadas PJ:
@@ -1089,7 +1150,7 @@ SET vConjServidoresPJEPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF com Sede:
@@ -1124,7 +1185,7 @@ SET vConjServidoresPJPPFSR =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Descentralizadas:
@@ -1133,7 +1194,7 @@ SET vConjServidoresPJPPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Bases:
@@ -1142,7 +1203,7 @@ SET vConjServidoresPJPPFBases =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Delegacias Especializadas PJ:
@@ -1151,7 +1212,7 @@ SET vConjServidoresPJPPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF com Sede:
@@ -1186,7 +1247,7 @@ SET vConjServidoresPJPCFSR =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Descentralizadas:
@@ -1195,7 +1256,7 @@ SET vConjServidoresPJPCFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Bases:
@@ -1204,7 +1265,7 @@ SET vConjServidoresPJPCFBases =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Delegacias Especializadas PJ:
@@ -1213,7 +1274,7 @@ SET vConjServidoresPJPCFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos com Sede:
@@ -1248,7 +1309,7 @@ SET vConjServidoresPJADMSR =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Descentralizadas:
@@ -1257,7 +1318,7 @@ SET vConjServidoresPJADMDescentralizadas =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Bases:
@@ -1266,7 +1327,7 @@ SET vConjServidoresPJADMBases =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Delegacias Especializadas PJ:
@@ -1275,7 +1336,7 @@ SET vConjServidoresPJADMDelegaciasEspecializadasPJ =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'PJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1315,7 +1376,7 @@ SET vConjServidoresNPJDPFSR =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Descentralizadas:
@@ -1324,7 +1385,7 @@ SET vConjServidoresNPJDPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Bases:
@@ -1333,7 +1394,7 @@ SET vConjServidoresNPJDPFBases =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente DPF nas Delegacias Especializadas PJ:
@@ -1342,7 +1403,7 @@ SET vConjServidoresNPJDPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'DPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF com Sede:
@@ -1377,7 +1438,7 @@ SET vConjServidoresNPJAPFSR =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Descentralizadas:
@@ -1386,7 +1447,7 @@ SET vConjServidoresNPJAPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Bases:
@@ -1395,7 +1456,7 @@ SET vConjServidoresNPJAPFBases =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente APF nas Delegacias Especializadas PJ:
@@ -1404,7 +1465,7 @@ SET vConjServidoresNPJAPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'APF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF com Sede:
@@ -1439,7 +1500,7 @@ SET vConjServidoresNPJEPFSR =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Descentralizadas:
@@ -1448,7 +1509,7 @@ SET vConjServidoresNPJEPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Bases:
@@ -1457,7 +1518,7 @@ SET vConjServidoresNPJEPFBases =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente EPF nas Delegacias Especializadas PJ:
@@ -1466,7 +1527,7 @@ SET vConjServidoresNPJEPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'EPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF com Sede:
@@ -1501,7 +1562,7 @@ SET vConjServidoresNPJPPFSR =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Descentralizadas:
@@ -1510,7 +1571,7 @@ SET vConjServidoresNPJPPFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Bases:
@@ -1519,7 +1580,7 @@ SET vConjServidoresNPJPPFBases =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PPF nas Delegacias Especializadas PJ:
@@ -1528,7 +1589,7 @@ SET vConjServidoresNPJPPFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'PPF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF com Sede:
@@ -1563,7 +1624,7 @@ SET vConjServidoresNPJPCFSR =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Descentralizadas:
@@ -1572,7 +1633,7 @@ SET vConjServidoresNPJPCFDescentralizadas =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Bases:
@@ -1581,7 +1642,7 @@ SET vConjServidoresNPJPCFBases =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente PCF nas Delegacias Especializadas PJ:
@@ -1590,7 +1651,7 @@ SET vConjServidoresNPJPCFDelegaciasEspecializadasPJ =
     ,[Servidor Cargo Sigla] = {'PCF'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos com Sede:
@@ -1625,7 +1686,7 @@ SET vConjServidoresNPJADMSR =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Regional] = {'Sim'}
+    ,[É Unidade da SR] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Descentralizadas:
@@ -1634,7 +1695,7 @@ SET vConjServidoresNPJADMDescentralizadas =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Unidade Descentralizada] = {'Sim'}
+    ,[É Unidade da DPF] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Bases:
@@ -1643,7 +1704,7 @@ SET vConjServidoresNPJADMBases =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Base] = {'Sim'}
+    ,[É Unidade da Base] = {'Sim'}
 ;
 
 // Filtro para mostrar somente servidores Administrativos nas Delegacias Especializadas PJ:
@@ -1652,7 +1713,7 @@ SET vConjServidoresNPJADMDelegaciasEspecializadasPJ =
     ,[Servidor Categoria] = {'ADMINISTRATIVO'}
     ,[Servidor Situação Vínculo] = {'EST-01 ATIVO PERMANENTE'}
     ,[PJ/NPJ] = {'NPJ'}
-    ,[É Delegacia Especializada PJ] = {'Sim'}
+    ,[É Unidade da Especializada] = {'Sim'}
 ;
 
 

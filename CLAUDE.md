@@ -131,7 +131,14 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
   de 2026-11-19, seção 8). Validação: 615.659 linhas para 615.659 itens; 47.101 linhas do ePol excluídas pelo ID; 290 parentes de outro
   material mantidos; 134 pais extintos enriquecidos pelo filho (ex.: 63288 recebe o 91415, maconha, mesma subclasse, no lugar da caixa).
 
+- (2026-12-06) **Classificação das unidades** automática no tra 0720/0721 (`DIM_HIERARQUIA_UNIDADE_CORP` e `..._SIGLA_DO_CASO`), validada no
+  reload; o 023 passou a filtrar o efetivo pelas flags da unidade do servidor (`[É Base]` não existia). Decisão de 2026-12-06, seção 8.
+
 **Ainda abertos:**
+- (2026-12-07) Proposta `2026-11-25_CLASSIFICACAO_UNIDADES` copiada para `qlik/`: tra `0720_DIM_HIERARQUIA_UNIDADE_CORP.qvs` (novo) e 0721,
+  app 052 e 023, ext 151 e 021 (sem as variáveis da planilha). Falta: `git rm` do `tra/07_dimensoes/0720_DIM_HIERARQUIA_TECNICA.qvs`,
+  `ext/14_unidade/142_TEMP_DIM_HIERARQUIA_TECNICA.qvs` e `tra/03_carregamento_qvds/0314_TEMP_DIM_HIERARQUIA_TECNICA.qvs`, tirar o 142 e o 0314
+  da ordem de carga no Qlik, ajustar no front-end os objetos com nomes antigos e verificar as 7 siglas `Sem classificação do Caso`.
 - (2026-11-19) Possível descompasso fora do 038: a `GestãoBens Item Quantidade Normalizada Apreendida` dos itens da CGPRE vem sempre do ePol
   e não reflete a quantidade corrigida pela CGPRE. Avaliar se as métricas de drogas usam esse campo.
 - (2026-11-19) 1.705 famílias de desmembramento com mais de um ID na CGPRE (`AUDIT_038_FAMILIAS_COM_VARIOS_IDS_CGPRE`); onde
@@ -220,4 +227,15 @@ Registrar aqui toda decisão relevante (data — decisão — motivo).
   quantidade. Quantidades e valores do ePol desses itens ficam os do filho doador (decisão: manter assim). IDs compostos do SisCart
   (ex.: `326_643_2024_7_447`) sem correspondência no ePol (21.770) ficam só com os campos da CGPRE; a regra de migração para ID numérico
   é desconhecida.
+- 2026-12-06 — Classificação automática das unidades (proposta `artifacts/propostas/2026-11-25_CLASSIFICACAO_UNIDADES/`, regras em
+  `docs/DIMENSOES_NOVA_HIERARQUIAS.md`): a planilha HIERARQUIA_TECNICA_PF deixa de ser fonte; o tra 0720 gera a `DIM_HIERARQUIA_UNIDADE_CORP`
+  (antiga DIM_HIERARQUIA_TECNICA) pelos ancestrais da DIM_UNIDADE, e o 0721 aplica as mesmas regras ao texto da `Unidade Sigla do Caso`
+  (sufixo "do Caso"). Tipo da Unidade não sobreposto: Bases > Descentralizadas > Superintendências com/sem Descentralizadas (SR sem nenhuma DPF:
+  DF, AL, SE) > Centrais. `[SR]` só para a SR e subunidades (nula em DPF e bases); `[DPF]` só para a DPF e subunidades (nula em bases); estado
+  inteiro = UF. Campos de unidade com a sigla completa; `[Unidade Sigla Raiz]` saiu; "PJ" saiu dos nomes das especializadas. Listas em variáveis
+  no 0720 (`vListaEspecializadas`, `vListaBases`, `vListaBasesComAvancadas` = FICCO, com `LET`/`Chr(39)` porque o `SET` tira as aspas de uma
+  string única). Bases avançadas da FICCO (`*/FICCO/*`) são bases independentes, inclusive BAVAG e BACAS, que na hierarquia ficam sob DPF.
+  BASEQUADRANTE e BRBA saíram da lista de bases (gabarito v11). PJ: bases; ramo DRPJ nas SR; nas DPF, DELEX NPJ, com DPJ só o ramo DPJ, sem
+  DPJ tudo; centrais só CINQ/CGINQ, CGCINT, CGAIN. Validado em 2026-12-06: 4.712 unidades, igual ao gabarito v11 em tipo e PJ/NPJ (9 divergências
+  esperadas: 3 unidades novas e 6 `#N/D` de Unificada); app sem chave sintética; SR + DPF + Base = efetivo de `SR/PF/*` (13.686).
 - 2026-10-23 — Casos_Data carregado só a partir de 2022 (tra 039, `vAnoMinimoAnalise` no tra 021) — linhas anteriores não entram em nenhuma métrica.

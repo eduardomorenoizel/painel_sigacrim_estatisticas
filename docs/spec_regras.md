@@ -1,5 +1,9 @@
 # Especificação das regras — HIERARQUIA_TECNICA_PF_V8.xlsx
 
+> **OBSOLETO (2026-12-06).** A planilha foi substituída pela classificação automática no tra 0720/0721. Regras em vigor:
+> [DIMENSOES_NOVA_HIERARQUIAS.md](DIMENSOES_NOVA_HIERARQUIAS.md) e o cabeçalho do
+> `artifacts/propostas/2026-11-25_CLASSIFICACAO_UNIDADES/0720_DIM_HIERARQUIA_TECNICA.qvs`. Mantido só como histórico.
+
 Documento de trabalho para reimplementar em script Qlik as regras hoje calculadas na planilha
 `S:\BI_NGE_ESTATISTICAS\HIERARQUIA_TECNICA_PF_V8.xlsx`. **As fórmulas descrevem o que a planilha faz hoje, não a regra correta.**
 O desenvolvedor preenche os campos **Regra pretendida** e **Exemplos esperados**; só depois disso começa o script.
