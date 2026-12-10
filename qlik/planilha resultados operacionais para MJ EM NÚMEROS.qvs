@@ -641,7 +641,7 @@ LOAD
     "Área de Atribuição do Caso",
     "Prisões em Flagrante"
 FROM [$(vCarregaPrisoesEmFlagrante)]
-$(vCarregaPrisoesEmFlagrante);
+$(vFormatoPrisoesEmFlagrante);
 
 TABELA_MJ:
 Load
