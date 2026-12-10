@@ -350,7 +350,8 @@ LOAD
     "Proc. Escrivão Matrícula",
     "Proc. Delegado Matrícula",
     "Proc. Identificação",
-    SubField(KeepChar("Proc. Identificação", '0123456789.'),'.',1 ) & '.' & Right('0000000' & SubField((KeepChar("Proc. Identificação", '0123456789.')), '.', 2), 7)  as IPL,
+    $(vTransformaProcIdentificacaoEmCaso)
+    AS IPL,
     "Proc. Link",
     "Proc. NC ID",
     "Proc. Protocolo",
@@ -472,7 +473,8 @@ left join (TABELA_SIGACRIM)
 Load
 	IPL,
     "Município Crime",
- 	"Município Crime UF"
+ 	"Município Crime UF",
+    "Município Crime Código"
 //    "Proc. Quantidade Indiciados"
     resident TABELA_EPOL;
 
@@ -525,6 +527,9 @@ LOAD
      if((Match(UF, 'MA','TO','PA','AM','RO','RR','AP','AC','MT')>0) AND 
 	("Área de Atribuição do Caso" ='Crimes Ambientais, contra o Patrimônio Histórico e Cultural e Povos Originários'), 'SIM', 'NÃO') as AMAZONIA_LEGAL?,
     if("Área de Atribuição do Caso" = 'Crimes Cibernéticos relacionados ao abuso sexual infantojuvenil' , 'SIM', 'NÃO') as ABUSO_INFANTO_JUVENIL,
+    "Município Crime",
+    "Município Crime UF",
+    "Município Crime Código",
     money("Valor Total Descapitalização") as "Valor Total Descapitalização",
     money("1 Valor Bens Imóveis Apreendidos/Sequestrados LVL1") as "1 Valor Bens Imóveis Apreendidos/Sequestrados LVL1",
     money("2 Valor Bens Móveis e Semoventes Apreendidos/Sequestrados LVL1") as "2 Valor Bens Móveis e Semoventes Apreendidos/Sequestrados LVL1", 
@@ -542,8 +547,8 @@ LOAD
     money("6 Valor Itens de Descapitalização Destruídos no Local LVL1") as "6 Valor Itens de Descapitalização Destruídos no Local LVL1"
 
 
-FROM [lib://CORP_DICOR_NGE/BI_NGE_ESTATISTICAS/descapitalizacao_baggio_09-09-2026.xlsx]
-(ooxml, embedded labels, table is Sheet1);
+FROM [$(vCarregaDescapitalizacao)]
+$(vFormatoDescapitalizacao);
 
 
 
@@ -566,14 +571,17 @@ LOAD
     	if(WildMatch(trim(NOME_OPERACAO), '*202?.*', '-')>0, 'Operação ID ' & ID_OPERACAO, NOME_OPERACAO)) as NOME_OPERACAO_DROGAS,
     if("Área de Atribuição do Caso" = 'Crimes Cibernéticos relacionados ao abuso sexual infantojuvenil' , 'SIM', 'NÃO') as ABUSO_INFANTO_JUVENIL,
     Caso,
+    "Município Crime",
+    "Município Crime UF",
+    "Município Crime Código",
     "GestãoBens Item Material Categoria",
     "GestãoBens Item Material Classe",
     "GestãoBens Item Material",
     "Sum([GestãoBens Item Quantidade Apreendida Ajustada])",
     "GestãoBens Item Unidade Material Ajustada"
     
-FROM [lib://CORP_DICOR_NGE/BI_NGE_ESTATISTICAS/drogas_baggio_09-09-2026.xlsx]
-(ooxml, embedded labels, table is Sheet1);
+FROM [$(vCarregaDrogas)]
+$(vFormatoDrogas);
 
 TABELA_ARMAS:
 LOAD
@@ -593,14 +601,47 @@ LOAD
     	if(WildMatch(trim(NOME_OPERACAO), '*202?.*', '-')>0, 'Operação ID ' & ID_OPERACAO, NOME_OPERACAO)) as NOME_OPERACAO_ARMAS,
     if("Área de Atribuição do Caso" = 'Crimes Cibernéticos relacionados ao abuso sexual infantojuvenil' , 'SIM', 'NÃO') as ABUSO_INFANTO_JUVENIL,
     Caso,
+    "Município Crime",
+    "Município Crime UF",
+    "Município Crime Código",
     "GestãoBens Item Material Categoria",
     "GestãoBens Item Material Classe",
     "GestãoBens Item Material",
     "Sum([GestãoBens Item Quantidade Apreendida Ajustada])",
-    "GestãoBens Item Unidade Material Ajustada"
+    "GestãoBens Item Unidade Material Ajustada",
+    "GestãoBens Item Arma Marca",
+    "GestãoBens Item Arma Modelo",
+    "GestãoBens Item Arma Calibre",
+    "GestãoBens Item Arma Série",
+    "GestãoBens Item Arma País"
+FROM [$(vCarregaArmasMunicoes)]
+$(vFormatoArmasMunicoes);
 
-FROM [lib://CORP_DICOR_NGE/BI_NGE_ESTATISTICAS/armas_municoes_baggio_09-09-2026.xlsx]
-(ooxml, embedded labels, table is Sheet1);
+TABELA_PRISOES:
+LOAD
+    "Tipo do Fato",
+    "Ano da Prisão",
+    "Mês da Prisão",
+    "Mês (Num) da Prisão",
+    "Data da Prisão",
+    "Unidade Sigla do Caso" AS Unidade_Prisoes,
+    UF,
+    if((Match(UF, 'MA','TO','PA','AM','RO','RR','AP','AC','MT')>0) AND 
+		("Área de Atribuição do Caso" ='Crimes Ambientais, contra o Patrimônio Histórico e Cultural e Povos Originários'), 'SIM', 'NÃO') as AMAZONIA_LEGAL?,
+    if (WildMatch("Unidade Sigla do Caso", '*FICCO*')>0, 'SIM', 'NÃO') as FICCO?,
+	if (left("Unidade Sigla do Caso", 4) = 'GISE', 'SIM', 'NÃO') as GISE?,
+    if(ID_OPERACAO = '-', '0',ID_OPERACAO) as ID_OPERACAO,
+    if(ID_OPERACAO = '-', 'Polícia Judiciária - Outros',
+    	if(WildMatch(trim(NOME_OPERACAO), '*202?.*', '-')>0, 'Operação ID ' & ID_OPERACAO, NOME_OPERACAO)) as NOME_OPERACAO_PRISOES,
+    if("Área de Atribuição do Caso" = 'Crimes Cibernéticos relacionados ao abuso sexual infantojuvenil' , 'SIM', 'NÃO') as ABUSO_INFANTO_JUVENIL,
+    Caso,
+    "Município Crime",
+    "Município Crime UF",
+    "Município Crime Código",
+    "Área de Atribuição do Caso",
+    "Prisões em Flagrante"
+FROM [$(vCarregaPrisoesEmFlagrante)]
+$(vCarregaPrisoesEmFlagrante);
 
 TABELA_MJ:
 Load
@@ -612,6 +653,8 @@ Load
   'Operações deflagradas' as indicador_produtividade,
   'Quantidade operações' as grupo_indicador,
   "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   DT_DEFLAGRACAO as Data,
   DT_MES_DEFLAGRACAO as mes,
   DT_ANO_DEFLAGRACAO as ano,
@@ -635,6 +678,8 @@ Load
   'Prisões Preventivas Cumpridas' as indicador_produtividade,
   'Prisões' as grupo_indicador,
   "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   DT_DEFLAGRACAO as Data,
   DT_MES_DEFLAGRACAO as mes,
   DT_ANO_DEFLAGRACAO as ano,
@@ -661,6 +706,8 @@ Load
   'Prisões' as grupo_indicador,
   Num(QTD_CUMPRIDA_PRISAO_TEMPORARIA, '#.##0') as QTD_COLUNA,
   "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   DT_DEFLAGRACAO as Data,
   DT_MES_DEFLAGRACAO as mes,
   DT_ANO_DEFLAGRACAO as ano,
@@ -684,6 +731,8 @@ Load
   'Buscas'as  grupo_indicador,
   Num(QTD_CUMPRIDA_BUSCA_DOMICILIAR, '#.##0') as QTD_COLUNA,
   "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   DT_DEFLAGRACAO as Data,
   DT_MES_DEFLAGRACAO as mes,
   DT_ANO_DEFLAGRACAO as ano,
@@ -709,7 +758,9 @@ Load
   'Total_Descapitalização' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
   money("Valor Total Descapitalização") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -734,7 +785,9 @@ Load
   'Bens Imóveis Apreendidos/Sequestrados' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
  money("1 Valor Bens Imóveis Apreendidos/Sequestrados LVL1") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -760,7 +813,9 @@ Load
   'Bens Móveis e Semoventes Apreendidos/Sequestrados' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
  money("2 Valor Bens Móveis e Semoventes Apreendidos/Sequestrados LVL1") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -786,7 +841,9 @@ Load
   'Criptoativos apreendidos/sequestrados' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
  money("3 Valor Criptoativos apreendidos/sequestrados LVL1") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -811,7 +868,9 @@ Load
   'Títulos  Valores Mobiliários e Direitos Apreendidos/Sequestrados' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
  money("4 Valor Títulos  Valores Mobiliários e Direitos Apreendidos/Sequestrados LVL1") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -837,7 +896,9 @@ Load
   'Valores Monetários Apreendidos/Sequestrados' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
  money("5 Valores Monetários Apreendidos/Sequestrados LVL1") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -862,7 +923,9 @@ Load
   'Itens de Descapitalização Destruídos no Local' as indicador_produtividade,
   'Descapitalização'as  grupo_indicador,
  money("6 Valor Itens de Descapitalização Destruídos no Local LVL1") as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -887,7 +950,9 @@ Load
   "GestãoBens Item Material" as indicador_produtividade,
   'Drogas' as  grupo_indicador,
  Num("Sum([GestãoBens Item Quantidade Apreendida Ajustada])", '#.##0') as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -912,7 +977,9 @@ Load
   "GestãoBens Item Material" as indicador_produtividade,
   "GestãoBens Item Material Classe" as  grupo_indicador,
  Num("Sum([GestãoBens Item Quantidade Apreendida Ajustada])", '#.##0') as QTD_COLUNA,
-  '-' as "Município Crime",
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
   "Data da Apreensão" as Data,
   "Mês (Num) da Apreensão" as mes,
   "Ano da Apreensão" as ano,
@@ -920,24 +987,63 @@ Load
   GISE?,
   AMAZONIA_LEGAL?,
   ABUSO_INFANTO_JUVENIL,
-  "GestãoBens Item Unidade Material Ajustada" as UN_MEDIDA
+  "GestãoBens Item Unidade Material Ajustada" as UN_MEDIDA,
+  "GestãoBens Item Arma Marca",
+  "GestãoBens Item Arma Modelo",
+  "GestãoBens Item Arma Calibre",
+  "GestãoBens Item Arma Série",
+  "GestãoBens Item Arma País"
 
 resident TABELA_ARMAS
 
  ;
+ 
+ Concatenate(TABELA_MJ)
+Load
+   RowNo() as ID_linha,
+  ID_OPERACAO,
+  Caso as IPL,
+  if(WildMatch(trim(NOME_OPERACAO_PRISOES), '*202?.*', '-')>0, 'Operação ID ' & ID_OPERACAO, NOME_OPERACAO_PRISOES) as NOME_OPERACAO,
+  UF,
+  'Prisões em Flagrante' as indicador_produtividade,
+  'Prisões' as grupo_indicador,
+  Num("Prisões em Flagrante", '#.##0') as QTD_COLUNA,
+  "Município Crime",
+  "Município Crime UF",
+  "Município Crime Código",
+  "Data da Prisão" as Data,
+  "Mês (Num) da Prisão" as mes,
+  "Ano da Prisão" as ano,
+  FICCO?,
+  GISE?,
+  AMAZONIA_LEGAL?, 
+  ABUSO_INFANTO_JUVENIL,
+  'Flagrantes' as UN_MEDIDA
+
+resident TABELA_PRISOES
+ 
+ ;
+ 
+
 
 LEFT JOIN (TABELA_MJ)
 Load DISTINCT
-
     $(vTransformaProcIdentificacaoEmCaso)
     AS IPL,
-    "Proc. Área de Atribuição"
+    "Proc. Identificação",
+    "Proc. Área de Atribuição" as "Área de Atribuição",
+    "Município Crime" as "Município do Crime",
+    "Município Crime UF" AS "UF do Crime",
+    "Proc. Unidade Exercício" as "Unidade do Caso",
+    "Unidade UF" AS "UF do Caso",
+    Now() AS "Data da Carga"
+FROM [lib://CORP_DADOS_AUXILIARES/qvd/DIM_CASOS.qvd]
+(qvd);
 
-resident TABELA_EPOL;
+
+
+Drop table TABELA_EPOL, TABELA_SIGACRIM, TABELA_DESCAPITALIZACAO, TABELA_ARMAS, TABELA_DROGAS, TABELA_PRISOES;
 
 
 
-Drop table TABELA_EPOL, TABELA_SIGACRIM, TABELA_DESCAPITALIZACAO, TABELA_ARMAS, TABELA_DROGAS;
-
-
-
+    
