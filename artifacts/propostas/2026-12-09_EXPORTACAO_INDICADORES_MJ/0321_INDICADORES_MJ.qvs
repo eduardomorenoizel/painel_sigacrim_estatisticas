@@ -1,0 +1,49 @@
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Carregando INDICADORES_MJ (tabela isolada para o MJ);
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+/*******************************************************************************
+    INDICADORES_MJ - tabela de indicadores empilhados enviada ao Ministério da
+    Justiça, gerada no tra (07_dimensoes/0728_EXPORTACAO_INDICADORES_MJ.qvs).
+
+    Tabela ISOLADA (sem ligação com o modelo): todos os campos têm o prefixo
+    "MJ ". Sem o prefixo, campos como Data, ID_OPERACAO, NOME_OPERACAO e
+    GestãoBens Item Arma Marca se ligariam à link table e às dimensões e
+    criariam chaves sintéticas e referências circulares. Os filtros do resto
+    do app NÃO filtram esta tabela; use os campos "MJ ..." na própria página.
+
+    Usada na página de Relatório "Indicadores MJ" (tabela simples com a
+    medida vMJQtd, definida no 077).
+*******************************************************************************/
+
+INDICADORES_MJ:
+LOAD
+    ID_linha                        AS [MJ ID da Linha],
+    ID_OPERACAO                     AS [MJ ID da Operação],
+    NOME_OPERACAO                   AS [MJ Nome da Operação],
+    [Unidade do Caso]               AS [MJ Unidade do Caso],
+    [UF do Caso]                    AS [MJ UF do Caso],
+    grupo_indicador                 AS [MJ Grupo do Indicador],
+    indicador_produtividade         AS [MJ Indicador],
+    [Município do Crime]            AS [MJ Município do Crime],
+    [UF do Crime]                   AS [MJ UF do Crime],
+    ano                             AS [MJ Ano],
+    mes                             AS [MJ Mês],
+    Data                            AS [MJ Data],
+    QTD                             AS [MJ Quantidade],
+    UN_MEDIDA                       AS [MJ Unidade de Medida],
+    FICCO                           AS [MJ FICCO],
+    GISE                            AS [MJ GISE],
+    [Ambiental Amazônia Legal]      AS [MJ Ambiental Amazônia Legal],
+    ABUSO_INFANTO_JUVENIL           AS [MJ Abuso Infantojuvenil],
+    [Área de Atribuição]            AS [MJ Área de Atribuição],
+    [GestãoBens Item Arma Marca]    AS [MJ Arma Marca],
+    [GestãoBens Item Arma Modelo]   AS [MJ Arma Modelo],
+    [GestãoBens Item Arma Calibre]  AS [MJ Arma Calibre],
+    [GestãoBens Item Arma Série]    AS [MJ Arma Série],
+    [GestãoBens Item Arma País]     AS [MJ Arma País]
+FROM [$(vCaminhoTransformadosV3)INDICADORES_MJ.qvd]
+(qvd);
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Concluída carga INDICADORES_MJ;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;

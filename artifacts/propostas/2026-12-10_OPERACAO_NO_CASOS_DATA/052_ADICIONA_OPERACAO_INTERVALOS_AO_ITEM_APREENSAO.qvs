@@ -1,0 +1,201 @@
+//=============================================================
+// PROPOSTA 2026-12-10 — SUBSTITUI INTEGRALMENTE O
+// qlik/tra/05_ajustes_qvds_originais/052_ADICIONA_OPERACAO_INTERVALOS_AO_ITEM_APREENSAO.qvs
+//
+// Única mudança em relação à versão de 2026-11-18: as seções A2 a D
+// (montagem dos intervalos) passaram para a SUB MontarIntervalosOperacoes
+// (tra 022), que também é usada pelo 055 (Casos_Data). A regra e o
+// resultado não mudam. O diagnóstico de empates continua gravado em
+// DIAGNOSTICO_CONFLITOS_DEFLAGRACAO.csv.
+//
+// Mantém: entram todas as operações SIGACrim com DT_DEFLAGRACAO
+// (homologadas ou não); o Palas não entra (as descapitalizações da época do
+// Palas foram registradas no próprio Palas — ver comentários do 061).
+//=============================================================
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> ADICIONANDO ID_OPERACAO_INTERVALOS ÀS APREENSÕES POR INTERVALO;
+TRACE >>> DE DATA DA DEFLAGRAÇÃO DO CASO (IPL OU RE_SEQUESTRO);
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+
+/*
+REGRA DE NEGÓCIO
+
+Caso = IPL ou RE_SEQUESTRO (mesmo formato AAAA.NNNNNNN).
+
+Cada operação (ID_OPERACAO) da TEMP_TEMP_SIGACrimHomologadas está ligada a:
+    - um IPL (campo IPL);
+    - zero ou mais RE (campo RE_SEQUESTRO, lista separada por ':').
+Todos esses Casos compartilham a data de deflagração (DT_DEFLAGRACAO) da operação.
+
+Para cada Caso, as operações ligadas a ele (como IPL ou como RE) são ordenadas
+pela data de deflagração e formam intervalos contíguos:
+    - antes da 1ª deflagração             -> 1ª operação
+    - da deflagração k até a véspera da k+1 -> operação k
+    - a partir da última deflagração      -> última operação
+
+A apreensão ("GestãoBens Item ID") tem um único Caso (campo IPL da
+TEMP_DIM_CASOS_APREENSAO_BENS). Ela recebe a operação do intervalo do seu Caso
+que contém a data da apreensão. Como cada Caso tem um único conjunto de
+intervalos sem sobreposição, cada apreensão recebe no máximo uma operação.
+
+Empate: se o mesmo Caso tiver mais de uma operação deflagrada na mesma data,
+fica a mais recente (maior DT_CADASTRO; em seguida maior ID_OPERACAO). Os
+empates são gravados em DIAGNOSTICO_CONFLITOS_DEFLAGRACAO.csv.
+
+Exemplo: o IPL I tem a operação A (janeiro, que lista o RE R) e a operação B
+(junho, que não lista R). Apreensão no IPL I em julho -> B. Apreensão no RE R
+em julho -> A, porque só A está ligada a R.
+
+A escolha final entre ID_OPERACAO_EVENTOS (051) e ID_OPERACAO_INTERVALOS
+(este script) é feita no 053.
+*/
+
+
+//=============================================================
+// SEÇÃO A — Casos de cada operação: IPL + cada RE da lista
+//=============================================================
+TEMP_CASOS_OPERACOES_BRUTO:
+NoConcatenate
+LOAD
+    Trim(IPL)               AS CASO_INTERVALO,
+    ID_OPERACAO             AS ID_OPERACAO_INTERVALO,
+    DT_DEFLAGRACAO          AS DT_DEFLAGRACAO_BRUTA,
+    DT_CADASTRO             AS DT_CADASTRO_BRUTA,
+    'IPL'                   AS TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_TEMP_SIGACrimHomologadas
+WHERE Len(Trim(IPL)) > 0
+  AND Len(Trim(DT_DEFLAGRACAO)) > 0;
+
+Concatenate (TEMP_CASOS_OPERACOES_BRUTO)
+LOAD
+    Trim(SubField(RE_SEQUESTRO, ':'))   AS CASO_INTERVALO,   // uma linha por RE da lista
+    ID_OPERACAO                         AS ID_OPERACAO_INTERVALO,
+    DT_DEFLAGRACAO                      AS DT_DEFLAGRACAO_BRUTA,
+    DT_CADASTRO                         AS DT_CADASTRO_BRUTA,
+    'RE'                                AS TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_TEMP_SIGACrimHomologadas
+WHERE Len(Trim(RE_SEQUESTRO)) > 0
+  AND Len(Trim(DT_DEFLAGRACAO)) > 0;
+
+
+//=============================================================
+// SEÇÕES B a D — Intervalos contíguos por Caso (SUB do tra 022)
+//   Apaga TEMP_CASOS_OPERACOES_BRUTO e cria TEMP_INTERVALOS.
+//=============================================================
+CALL MontarIntervalosOperacoes('TEMP_CASOS_OPERACOES_BRUTO', 'TEMP_INTERVALOS', 'DIAGNOSTICO_CONFLITOS_DEFLAGRACAO');
+
+
+//=============================================================
+// SEÇÃO E — Apreensões: item, Caso e data (em dias inteiros)
+//   DISTINCT: se o item tiver linhas repetidas na tabela de origem,
+//   ele entra uma vez só aqui.
+//=============================================================
+TEMP_APREENSOES_INTERVALO:
+NoConcatenate
+LOAD DISTINCT
+    "GestãoBens Item ID"                            AS ITEM_ID_INTERVALO,
+    Trim(IPL)                                       AS CASO_INTERVALO,
+    Date(Floor(Alt(
+        "GestãoBens Item Data Apreensão",
+        Date#(Left(Trim("GestãoBens Item Data Apreensão"), 10), 'DD/MM/YYYY')
+    )))                                             AS DT_APREENSAO_INTERVALO
+RESIDENT TEMP_DIM_CASOS_APREENSAO_BENS
+WHERE Len(Trim(IPL)) > 0;
+
+
+//=============================================================
+// SEÇÃO F — IntervalMatch por Caso
+//=============================================================
+TEMP_LINK_INTERVALO:
+IntervalMatch (DT_APREENSAO_INTERVALO, CASO_INTERVALO)
+LOAD
+    DT_INICIO_INTERVALO,
+    DT_FIM_INTERVALO,
+    CASO_INTERVALO
+RESIDENT TEMP_INTERVALOS;
+
+LEFT JOIN (TEMP_LINK_INTERVALO)
+LOAD
+    CASO_INTERVALO,
+    DT_INICIO_INTERVALO,
+    DT_FIM_INTERVALO,
+    ID_OPERACAO_INTERVALO,
+    TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_INTERVALOS;
+
+DROP TABLE TEMP_INTERVALOS;
+
+LEFT JOIN (TEMP_APREENSOES_INTERVALO)
+LOAD
+    CASO_INTERVALO,
+    DT_APREENSAO_INTERVALO,
+    ID_OPERACAO_INTERVALO,
+    TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_LINK_INTERVALO;
+
+DROP TABLE TEMP_LINK_INTERVALO;
+
+// Auditoria: item, Caso, data, operação atribuída e tipo de vínculo (IPL/RE)
+CALL StoreCsv('TEMP_APREENSOES_INTERVALO', '$(vCaminhoTabelasTeste)');
+
+
+//=============================================================
+// SEÇÃO G — Uma operação por item
+//   Only() devolve nulo se o mesmo item tiver operações diferentes
+//   (só ocorre se o item tiver mais de um Caso ou mais de uma data na origem).
+//=============================================================
+TEMP_RESULTADO_INTERVALO:
+NoConcatenate
+LOAD
+    ITEM_ID_INTERVALO,
+    Only(ID_OPERACAO_INTERVALO)                     AS ID_OPERACAO_INTERVALOS,
+    Count(DISTINCT ID_OPERACAO_INTERVALO)           AS QTD_OPERACOES_ITEM
+RESIDENT TEMP_APREENSOES_INTERVALO
+GROUP BY ITEM_ID_INTERVALO;
+
+DROP TABLE TEMP_APREENSOES_INTERVALO;
+
+TEMP_DIAG_ITENS:
+NoConcatenate
+LOAD
+    Sum(If(QTD_OPERACOES_ITEM > 1, 1, 0))           AS DIAG_QTD_AMBIGUOS,
+    Sum(If(QTD_OPERACOES_ITEM = 1, 1, 0))           AS DIAG_QTD_COM_OPERACAO,
+    Count(ITEM_ID_INTERVALO)                        AS DIAG_QTD_ITENS
+RESIDENT TEMP_RESULTADO_INTERVALO;
+
+LET vQtdItensAmbiguos     = Alt(Peek('DIAG_QTD_AMBIGUOS',     0, 'TEMP_DIAG_ITENS'), 0);
+LET vQtdItensComOperacao  = Alt(Peek('DIAG_QTD_COM_OPERACAO', 0, 'TEMP_DIAG_ITENS'), 0);
+LET vQtdItensIntervalo    = Alt(Peek('DIAG_QTD_ITENS',        0, 'TEMP_DIAG_ITENS'), 0);
+DROP TABLE TEMP_DIAG_ITENS;
+
+TRACE >>> 052 — itens com Caso: $(vQtdItensIntervalo) — com operação por intervalo: $(vQtdItensComOperacao);
+
+IF $(vQtdItensAmbiguos) > 0 THEN
+    TRACE *** AVISO: $(vQtdItensAmbiguos) itens com mais de uma operação por intervalo (ficaram sem operação). Verificar duplicidade do item na origem. ***;
+END IF
+
+
+//=============================================================
+// SEÇÃO H — Atribuir ID_OPERACAO_INTERVALOS à tabela de apreensões
+//   TEMP_RESULTADO_INTERVALO tem uma linha por item: o LEFT JOIN
+//   não multiplica linhas.
+//=============================================================
+LEFT JOIN (TEMP_DIM_CASOS_APREENSAO_BENS)
+LOAD
+    ITEM_ID_INTERVALO                               AS "GestãoBens Item ID",
+    ID_OPERACAO_INTERVALOS
+RESIDENT TEMP_RESULTADO_INTERVALO;
+
+DROP TABLE TEMP_RESULTADO_INTERVALO;
+
+
+// Limpeza das variáveis
+LET vQtdItensAmbiguos            = ;
+LET vQtdItensComOperacao         = ;
+LET vQtdItensIntervalo           = ;
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> CONCLUÍDA ADIÇÃO ID_OPERACAO_INTERVALOS ÀS APREENSÕES POR;
+TRACE >>> INTERVALO DE DATA DA DEFLAGRAÇÃO DO CASO (IPL OU RE_SEQUESTRO);
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;

@@ -185,6 +185,14 @@ Proposta detalhada: [artifacts/propostas/2026-10-23_ENXUGAMENTO_LINK_TABLE_064_0
 
 **Situação em 2026-10-24:** aplicadas a variável `vAnoMinimoAnalise` (tra 021), o filtro de Casos_Data a partir de 2022 (tra 039) e a data nula para casos instaurados antes de 2022 (tra 066). **Rejeitadas** a remoção dos joins do 067 (sem eles, as métricas do ePol filtradas por operação zeram; o join com Palas funciona) e a remoção do join do 064 (ao selecionar uma subclasse, as métricas de operações e do ePol zeraram; o join deve ser restaurado).
 
+**Situação em 2026-12-15 (proposta, ainda não aplicada):** "o join com Palas funciona" estava errado: o LEFT JOIN do Palas casa pelas
+duas chaves e não liga nenhuma operação Palas (ver a tabela de joins acima). A proposta
+[artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/](../artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/README.md) dá ao bloco
+Casos_Data dois vínculos com operação, no campo novo `[Vínculo da Operação]`: `'Operações do Caso'` (todas as linhas × todas as operações
+do Caso: SIGACrim IPL e RE, Palas IPL, num só LEFT JOIN) e `'Operação Atribuída'` (uma linha com uma operação, só para prisões em flagrante,
+indiciamentos, flagrantes instaurados e TC encerrados; tra 055). O bloco **cresce**; a medição está pendente
+(`DIAG_MEDICAO_LINK_CASOS_DATA.qvs`). Atualizar esta seção e a tabela de joins quando a proposta for aplicada.
+
 **Regra:** na link table, a seleção de um valor só alcança as linhas que contêm aquela chave. Um LEFT JOIN que leva a chave de outro fato é necessário sempre que as métricas de um fato precisam ser filtradas pelos atributos do outro. O fan-out é o preço desse filtro cruzado.
 
 ### Matriz de testes de filtros cruzados (a rodar)

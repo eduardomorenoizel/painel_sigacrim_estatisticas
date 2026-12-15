@@ -1,0 +1,19 @@
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Carregando variáveis das Métricas dos Indicadores MJ;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+/*******************************************************************************
+    Métricas da tabela INDICADORES_MJ (app 0321, tabela isolada).
+    As linhas têm unidades de medida diferentes (un, Mandados, Flagrantes, R$,
+    kg, l...): somar só com [MJ Unidade de Medida] (ou [MJ Indicador]) como
+    dimensão, ou com um único indicador selecionado.
+*******************************************************************************/
+
+// Quantidade do indicador (uso: =$(vMJQtd))
+SET vMJQtd = Sum([MJ Quantidade]);
+
+// Número de linhas da planilha (conferência com o CSV exportado)
+SET vMJLinhas = Count([MJ ID da Linha]);
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Concluída carga das variáveis das Métricas dos Indicadores MJ;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;

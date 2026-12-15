@@ -1,0 +1,224 @@
+//=============================================================
+// DIAGNÓSTICO TEMPORÁRIO (2026-12-15) — NÃO É PARTE DA PROPOSTA
+// Medição do crescimento do bloco Casos_Data da link table
+//
+// Onde pôr: numa aba temporária do tra ATUAL, logo ANTES da aba 067
+// (precisa da TEMP_DIM_CASOS_DATA, da TEMP_SIGACrimHomologadas e da
+// TEMP_Palas_Operacoes_Tratadas_2022_2023, as mesmas que o 067 usa).
+// Não precisa aplicar o 055 nem o 067 novos.
+// Só lê: não altera nenhuma tabela do modelo e apaga tudo o que cria.
+// Depois da medição, apagar a aba.
+//
+// Resultado: linhas TRACE "MEDICAO" e o arquivo
+//   $(vCaminhoTabelasTeste)MEDICAO_LINK_CASOS_DATA.csv
+//
+// O que mede (linhas do bloco Casos_Data na link table):
+//   HOJE      — réplica do 067 atual: LEFT JOIN com o SIGACrim pelo IPL e,
+//               em seguida, o LEFT JOIN do Palas (que deve somar 0, pelo
+//               erro do join por %CASOSKEY e %OPERACOESKEY).
+//   NOVO      — 'Operações do Caso' (SIGACrim IPL + RE + Palas), em três
+//               passos, para separar quanto cada fonte acrescenta,
+//             + 'Operação Atribuída' (uma linha por "Proc_Data ID" no
+//               alcance do 055).
+// Usa os textos do IPL e do ID_OPERACAO (sem AutoNumberHash128), para não
+// interferir na numeração das chaves do modelo. O resultado é o mesmo.
+//=============================================================
+
+TRACE >>> MEDICAO — início da medição do bloco Casos_Data da link table;
+
+// Uma linha por "Proc_Data ID", com o Caso como o 067 usa (IPL sem Trim)
+MED_CD:
+NoConcatenate
+LOAD DISTINCT
+    "Proc_Data ID"                                  AS MED_CD_ID,
+    IPL                                             AS MED_CASO
+RESIDENT TEMP_DIM_CASOS_DATA;
+
+LET vMedLinhasCasosData = NoOfRows('MED_CD');
+
+
+//-------------------------------------------------------------
+// HOJE: réplica dos dois LEFT JOINs do 067 atual
+//-------------------------------------------------------------
+MED_HOJE:
+NoConcatenate
+LOAD MED_CD_ID, MED_CASO RESIDENT MED_CD;
+
+LEFT JOIN (MED_HOJE)
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_SIGACrimHomologadas;
+
+LET vMedHojeSigacrim = NoOfRows('MED_HOJE');
+
+// Mesmo erro do 067: casa por MED_CASO e MED_OPER
+LEFT JOIN (MED_HOJE)
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_Palas_Operacoes_Tratadas_2022_2023;
+
+LET vMedHoje = NoOfRows('MED_HOJE');
+
+MED_HOJE_DIAG:
+NoConcatenate
+LOAD
+    Sum(If(Len(Trim(MED_OPER)) > 0, 1, 0))          AS D_COM_OPER,
+    Sum(If(WildMatch(MED_OPER, 'palas-*'), 1, 0))   AS D_PALAS
+RESIDENT MED_HOJE;
+
+LET vMedHojeComOper = Alt(Peek('D_COM_OPER', 0, 'MED_HOJE_DIAG'), 0);
+LET vMedHojePalas   = Alt(Peek('D_PALAS',    0, 'MED_HOJE_DIAG'), 0);
+DROP TABLES MED_HOJE, MED_HOJE_DIAG;
+
+
+//-------------------------------------------------------------
+// NOVO: 'Operações do Caso' (lista única, como no 067 proposto)
+//-------------------------------------------------------------
+SUB MedirJoinOperacoes(pVariavel)
+    MED_TMP:
+    NoConcatenate
+    LOAD MED_CD_ID, MED_CASO RESIDENT MED_CD;
+
+    LEFT JOIN (MED_TMP)
+    LOAD DISTINCT MED_CASO, MED_OPER RESIDENT MED_OPER_CASO;
+
+    LET $(pVariavel) = NoOfRows('MED_TMP');
+    DROP TABLE MED_TMP;
+END SUB
+
+// Passo 1: SIGACrim IPL (com os filtros de preenchimento do 067 novo)
+MED_OPER_CASO:
+NoConcatenate
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(IPL)) > 0 and Len(Trim(ID_OPERACAO)) > 0;
+
+CALL MedirJoinOperacoes('vMedNovoIpl');
+
+// Passo 2: + SIGACrim RE (cada RE de RE_SEQUESTRO)
+Concatenate (MED_OPER_CASO)
+LOAD DISTINCT
+    MED_CASO,
+    MED_OPER
+WHERE Len(MED_CASO) > 0;
+LOAD
+    Trim(SubField(RE_SEQUESTRO, ':'))               AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(RE_SEQUESTRO)) > 0 and Len(Trim(ID_OPERACAO)) > 0;
+
+CALL MedirJoinOperacoes('vMedNovoIplRe');
+
+// Passo 3: + Palas IPL
+Concatenate (MED_OPER_CASO)
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_Palas_Operacoes_Tratadas_2022_2023
+WHERE Len(Trim(IPL)) > 0 and Len(Trim(ID_OPERACAO)) > 0;
+
+CALL MedirJoinOperacoes('vMedNovoOperDoCaso');
+
+DROP TABLES MED_OPER_CASO, MED_CD;
+
+
+//-------------------------------------------------------------
+// NOVO: 'Operação Atribuída' (alcance do 055)
+//-------------------------------------------------------------
+MED_ALVO:
+NoConcatenate
+LOAD
+    Count(MED_CD_ID)                                AS D_ALCANCE,
+    Sum(E_FLAGRANTE)                                AS D_FLAGRANTE,
+    Sum(E_INDICIAMENTO)                             AS D_INDICIAMENTO,
+    Sum(E_FLA_INST)                                 AS D_FLA_INST,
+    Sum(E_TC_ENCE)                                  AS D_TC_ENCE,
+    Sum(If(E_FLA_INST = 1 and E_FLAGRANTE = 0, 1, 0)) AS D_FLA_INST_SEM_PRISAO_NA_LINHA
+WHERE E_FLAGRANTE + E_INDICIAMENTO + E_FLA_INST + E_TC_ENCE > 0;
+LOAD
+    MED_CD_ID,
+    Max(E_FLAGRANTE)                                AS E_FLAGRANTE,
+    Max(E_INDICIAMENTO)                             AS E_INDICIAMENTO,
+    Max(E_FLA_INST)                                 AS E_FLA_INST,
+    Max(E_TC_ENCE)                                  AS E_TC_ENCE
+GROUP BY MED_CD_ID;
+LOAD
+    "Proc_Data ID"                                                      AS MED_CD_ID,
+    If("Proc_Data Tipo" = 'Prisão Flagrante', 1, 0)                    AS E_FLAGRANTE,
+    If(Alt("Proc_Data Indiciamento", 0) <> 0, 1, 0)                     AS E_INDICIAMENTO,
+    If(Len(Trim("Proc_Data Flagrante Instaurado ID")) > 0, 1, 0)        AS E_FLA_INST,
+    If(Len(Trim("Proc_Data TC Encerrado ID")) > 0, 1, 0)                AS E_TC_ENCE
+RESIDENT TEMP_DIM_CASOS_DATA
+WHERE Len(Trim(IPL)) > 0;
+
+LET vMedAtribuida      = Alt(Peek('D_ALCANCE',      0, 'MED_ALVO'), 0);
+LET vMedAtribFlagrante = Alt(Peek('D_FLAGRANTE',    0, 'MED_ALVO'), 0);
+LET vMedAtribIndiciam  = Alt(Peek('D_INDICIAMENTO', 0, 'MED_ALVO'), 0);
+LET vMedAtribFlaInst   = Alt(Peek('D_FLA_INST',     0, 'MED_ALVO'), 0);
+LET vMedAtribTcEnce    = Alt(Peek('D_TC_ENCE',      0, 'MED_ALVO'), 0);
+LET vMedAtribFlaInstSemPrisao = Alt(Peek('D_FLA_INST_SEM_PRISAO_NA_LINHA', 0, 'MED_ALVO'), 0);
+DROP TABLE MED_ALVO;
+
+
+//-------------------------------------------------------------
+// Totais e variação
+//-------------------------------------------------------------
+LET vMedNovo        = $(vMedNovoOperDoCaso) + $(vMedAtribuida);
+LET vMedCrescimento = $(vMedNovo) - $(vMedHoje);
+LET vMedCrescPerc   = Num(If($(vMedHoje) > 0, $(vMedCrescimento) / $(vMedHoje)), '0,0%', ',', '.');
+
+TRACE >>> MEDICAO — linhas do Casos_Data (Proc_Data ID distintos): $(vMedLinhasCasosData);
+TRACE >>> MEDICAO — HOJE: após join SIGACrim $(vMedHojeSigacrim) — após join Palas $(vMedHoje) — com operação $(vMedHojeComOper) — com operação Palas $(vMedHojePalas) (esperado 0);
+TRACE >>> MEDICAO — NOVO Operações do Caso: só IPL SIGACrim $(vMedNovoIpl) — + RE $(vMedNovoIplRe) — + Palas $(vMedNovoOperDoCaso);
+TRACE >>> MEDICAO — NOVO Operação Atribuída: $(vMedAtribuida) (prisão $(vMedAtribFlagrante), indiciamento $(vMedAtribIndiciam), flagrante instaurado $(vMedAtribFlaInst), dos quais sem prisão na mesma linha $(vMedAtribFlaInstSemPrisao), TC encerrado $(vMedAtribTcEnce); uma linha pode estar em mais de um grupo);
+TRACE >>> MEDICAO — TOTAL Casos_Data: HOJE $(vMedHoje) — NOVO $(vMedNovo) — crescimento $(vMedCrescimento) ($(vMedCrescPerc));
+
+// Tabela para guardar a medição
+MEDICAO_LINK_CASOS_DATA:
+LOAD * INLINE [
+ORDEM|MEDIDA|LINHAS
+1|Proc_Data ID distintos no Casos_Data|$(vMedLinhasCasosData)
+2|HOJE - após LEFT JOIN SIGACrim (IPL)|$(vMedHojeSigacrim)
+3|HOJE - após LEFT JOIN Palas (total de hoje)|$(vMedHoje)
+4|HOJE - linhas com operação|$(vMedHojeComOper)
+5|HOJE - linhas com operação Palas (esperado 0)|$(vMedHojePalas)
+6|NOVO Operações do Caso - SIGACrim IPL|$(vMedNovoIpl)
+7|NOVO Operações do Caso - + SIGACrim RE|$(vMedNovoIplRe)
+8|NOVO Operações do Caso - + Palas (total do vínculo)|$(vMedNovoOperDoCaso)
+9|NOVO Operação Atribuída (total do vínculo)|$(vMedAtribuida)
+10|NOVO Operação Atribuída - prisão em flagrante|$(vMedAtribFlagrante)
+11|NOVO Operação Atribuída - indiciamento|$(vMedAtribIndiciam)
+12|NOVO Operação Atribuída - flagrante instaurado|$(vMedAtribFlaInst)
+13|NOVO Operação Atribuída - flagrante instaurado sem prisão na mesma linha|$(vMedAtribFlaInstSemPrisao)
+14|NOVO Operação Atribuída - TC encerrado|$(vMedAtribTcEnce)
+15|NOVO total do bloco Casos_Data|$(vMedNovo)
+16|Crescimento (NOVO - HOJE)|$(vMedCrescimento)
+] (delimiter is '|');
+
+CALL StoreCsv('MEDICAO_LINK_CASOS_DATA', '$(vCaminhoTabelasTeste)');
+DROP TABLE MEDICAO_LINK_CASOS_DATA;
+
+// Limpeza
+LET vMedLinhasCasosData = ;
+LET vMedHojeSigacrim = ;
+LET vMedHoje = ;
+LET vMedHojeComOper = ;
+LET vMedHojePalas = ;
+LET vMedNovoIpl = ;
+LET vMedNovoIplRe = ;
+LET vMedNovoOperDoCaso = ;
+LET vMedAtribuida = ;
+LET vMedAtribFlagrante = ;
+LET vMedAtribIndiciam = ;
+LET vMedAtribFlaInst = ;
+LET vMedAtribTcEnce = ;
+LET vMedAtribFlaInstSemPrisao = ;
+LET vMedNovo = ;
+LET vMedCrescimento = ;
+LET vMedCrescPerc = ;
+
+TRACE >>> MEDICAO — fim;

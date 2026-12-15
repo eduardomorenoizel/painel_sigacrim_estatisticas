@@ -1,0 +1,648 @@
+//=============================================================
+// PROPOSTA 2026-12-10 (revista em 2026-12-14) — NOVO SCRIPT
+// qlik/tra/05_ajustes_qvds_originais/055_ADICIONA_OPERACAO_AO_CASOS_DATA.qvs
+//
+// Ordem: depois do 054 (precisa da TEMP_SIGACrimHomologadas) e antes do
+// 067 (que usa o ID_OPERACAO_CASOS_DATA na link table).
+// Requer a SUB MontarIntervalosOperacoes (tra 022).
+//=============================================================
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> ADICIONANDO ID_OPERACAO_CASOS_DATA ÀS LINHAS DA TEMP_DIM_CASOS_DATA;
+TRACE >>> CONTADAS UMA VEZ POR OPERAÇÃO (FLAGRANTES, INDICIAMENTOS, TC);
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+
+/*
+OBJETIVO
+
+Saber quantas prisões em flagrante, indiciamentos, flagrantes instaurados e
+TC instaurados/encerrados cada operação teve. São fatos que, se ocorreram numa
+operação, ocorreram em UMA só (regra da área de negócio, 2026-12-14).
+
+Os demais indicadores do Casos_Data (IPL instaurados, relatados, solucionados,
+RE de recuperação de ativos etc.) continuam ligados a TODAS as operações do
+Caso, pelo LEFT JOIN do tra 067. Este script não mexe neles.
+
+ALCANCE: linhas da TEMP_DIM_CASOS_DATA (uma por "Proc_Data ID") que entram em
+alguma métrica do grupo "uma operação" do app 076:
+    - prisão em flagrante:   "Proc_Data Tipo" = 'Prisão Flagrante'
+                             (vPrisEmFlagr, vPrisEmFlagrInt, vPrisEmFlagrExt);
+    - indiciamento:          "Proc_Data Indiciamento" <> 0
+                             (vIndiciam, vIndiciamEmAreaFront);
+    - flagrante instaurado:  "Proc_Data Flagrante Instaurado ID" preenchido
+                             (vFlaInst, vFlaInstInt, vFlaInstExt, vTcoInst);
+    - TC encerrado:          "Proc_Data TC Encerrado ID" preenchido (vTcoEnce).
+A mesma linha pode estar em mais de um desses grupos.
+Se uma métrica desse grupo passar a usar outro campo, a condição da SEÇÃO B
+precisa acompanhar (senão o total da métrica cai).
+
+OPERAÇÕES CONSIDERADAS
+
+As mesmas do modelo (FATO_OPERACOES, tra 064 e 065):
+    - SIGACrim (TEMP_SIGACrimHomologadas, todas as etapas): IPL + cada RE da
+      lista RE_SEQUESTRO (separador ':');
+    - Palas 2022–2023 (TEMP_Palas_Operacoes_Tratadas_2022_2023): só IPL, sem
+      RE nem DT_CADASTRO (confirmado em 2026-12-14); ID_OPERACAO com o
+      prefixo 'palas-'.
+
+HIERARQUIA (análoga à das apreensões: 051 -> 052 -> 053)
+
+1º EVENTO (só linhas de prisão em flagrante)
+   A linha é vinculada a um evento PF de prisão (cd_tipo_evento_fk = 'pf',
+   cd_tipo_prisao = 'FLAGRANTE') do mesmo Caso (IPL), sem limite de dias.
+   Ordem de preferência:
+       1. menor diferença entre a quantidade de presos do evento
+          (Count(DISTINCT nome_cpf_preso)) e "Proc_Data Prisão";
+       2. menor diferença, em dias, entre a data do evento e "Proc_Data Data";
+       3. menor "Proc_Data ID" (para o evento) / menor id_evento (para a linha).
+   Pareamento 1:1 em rodadas. Em cada rodada:
+       etapa 1: cada evento escolhe a sua melhor linha;
+       etapa 2: se vários eventos escolheram a mesma linha, fica o melhor.
+   Os eventos e as linhas que sobraram tentam de novo na rodada seguinte,
+   entre si. Com vCdRodadasPareamento = 1, o resultado é igual ao do 051.
+   A linha recebe o ID_OPERACAO do evento se ele estiver entre as operações
+   do modelo.
+
+2º PRISAO_FLAGRANTE (flagrantes instaurados; decisão de 2026-12-15)
+   A linha de flagrante instaurado que não é ela mesma de prisão herda a
+   operação da linha de prisão em flagrante do mesmo Caso mais próxima na
+   data (empate: menor "Proc_Data ID"), se essa prisão tiver operação.
+   Assim a prisão e a instauração do mesmo flagrante ficam na mesma operação.
+
+3º INTERVALO (as demais linhas do alcance)
+   Regra do 052 (SUB MontarIntervalosOperacoes): a operação do intervalo de
+   deflagrações do Caso que contém "Proc_Data Data". Linhas anteriores à
+   1ª deflagração ficam com a 1ª operação (confirmado em 2026-12-14).
+
+4º SEM_OPERACAO
+   O Caso não tem operação.
+
+RESULTADO
+
+Campos acrescentados à TEMP_DIM_CASOS_DATA (nulos fora do alcance):
+    ID_OPERACAO_CASOS_DATA
+    ORIGEM_ID_OPERACAO_CASOS_DATA   'EVENTO' | 'PRISAO_FLAGRANTE' | 'INTERVALO' | 'SEM_OPERACAO' | 'AMBIGUO'
+
+AUDITORIA (pasta vCaminhoTabelasTeste)
+    AUDITORIA_VINCULOS_CASOS_DATA_EVENTOS_PRISAO.csv  pares evento × linha aceitos
+    AUDITORIA_HERANCA_FLAGRANTE_INSTAURADO.csv        instauração × prisão herdada
+    TEMP_CD_RESULTADO.csv                             resultado por "Proc_Data ID"
+    DIAGNOSTICO_CONFLITOS_DEFLAGRACAO_CASOS_DATA.csv  empates de deflagração
+*/
+
+// Rodadas do pareamento evento × linha (1 = igual ao 051)
+LET vCdRodadasPareamento = 5;
+
+
+//=============================================================
+// SEÇÃO A — Operações do modelo e intervalos por Caso
+//=============================================================
+
+// A1. Lista das operações do modelo (para validar a operação do evento)
+TEMP_CD_OPERACOES_VALIDAS:
+NoConcatenate
+LOAD DISTINCT
+    ID_OPERACAO                                     AS ID_OPERACAO_VALIDA_CD
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(ID_OPERACAO)) > 0;
+
+Concatenate (TEMP_CD_OPERACOES_VALIDAS)
+LOAD DISTINCT
+    ID_OPERACAO                                     AS ID_OPERACAO_VALIDA_CD
+RESIDENT TEMP_Palas_Operacoes_Tratadas_2022_2023
+WHERE Len(Trim(ID_OPERACAO)) > 0;
+
+// A2. Casos de cada operação: SIGACrim IPL + RE, Palas IPL
+TEMP_CD_CASOS_OPERACOES_BRUTO:
+NoConcatenate
+LOAD
+    Trim(IPL)                                       AS CASO_INTERVALO,
+    ID_OPERACAO                                     AS ID_OPERACAO_INTERVALO,
+    DT_DEFLAGRACAO                                  AS DT_DEFLAGRACAO_BRUTA,
+    DT_CADASTRO                                     AS DT_CADASTRO_BRUTA,
+    'IPL'                                           AS TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(IPL)) > 0
+  AND Len(Trim(DT_DEFLAGRACAO)) > 0;
+
+Concatenate (TEMP_CD_CASOS_OPERACOES_BRUTO)
+LOAD
+    Trim(SubField(RE_SEQUESTRO, ':'))               AS CASO_INTERVALO,
+    ID_OPERACAO                                     AS ID_OPERACAO_INTERVALO,
+    DT_DEFLAGRACAO                                  AS DT_DEFLAGRACAO_BRUTA,
+    DT_CADASTRO                                     AS DT_CADASTRO_BRUTA,
+    'RE'                                            AS TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(RE_SEQUESTRO)) > 0
+  AND Len(Trim(DT_DEFLAGRACAO)) > 0;
+
+// Palas: sem DT_CADASTRO (empate decidido pelo maior ID_OPERACAO)
+Concatenate (TEMP_CD_CASOS_OPERACOES_BRUTO)
+LOAD
+    Trim(IPL)                                       AS CASO_INTERVALO,
+    ID_OPERACAO                                     AS ID_OPERACAO_INTERVALO,
+    DT_DEFLAGRACAO                                  AS DT_DEFLAGRACAO_BRUTA,
+    Null()                                          AS DT_CADASTRO_BRUTA,
+    'IPL PALAS'                                     AS TIPO_VINCULO_INTERVALO
+RESIDENT TEMP_Palas_Operacoes_Tratadas_2022_2023
+WHERE Len(Trim(IPL)) > 0
+  AND Len(Trim(DT_DEFLAGRACAO)) > 0;
+
+// A3. Intervalos (apaga TEMP_CD_CASOS_OPERACOES_BRUTO, cria TEMP_CD_INTERVALOS)
+CALL MontarIntervalosOperacoes('TEMP_CD_CASOS_OPERACOES_BRUTO', 'TEMP_CD_INTERVALOS', 'DIAGNOSTICO_CONFLITOS_DEFLAGRACAO_CASOS_DATA');
+
+
+//=============================================================
+// SEÇÃO B — Linhas do Casos_Data no alcance
+//   Uma condição por grupo de métricas do app 076 (ver cabeçalho).
+//=============================================================
+TEMP_CD_ALVO:
+NoConcatenate
+LOAD
+    *
+WHERE CD_E_FLAGRANTE + CD_E_INDICIAMENTO + CD_E_FLA_INST + CD_E_TC_ENCE > 0;
+LOAD DISTINCT
+    "Proc_Data ID"                                  AS CD_ID,
+    Trim(IPL)                                       AS CASO_INTERVALO,
+    Date(Floor(Alt(
+        "Proc_Data Data",
+        Date#(Left(Trim("Proc_Data Data"), 10), 'DD/MM/YYYY')
+    )))                                             AS DT_CASO_DATA_INTERVALO,
+    If("Proc_Data Tipo" = 'Prisão Flagrante', 1, 0)                    AS CD_E_FLAGRANTE,
+    If(Alt("Proc_Data Indiciamento", 0) <> 0, 1, 0)                     AS CD_E_INDICIAMENTO,
+    If(Len(Trim("Proc_Data Flagrante Instaurado ID")) > 0, 1, 0)        AS CD_E_FLA_INST,
+    If(Len(Trim("Proc_Data TC Encerrado ID")) > 0, 1, 0)                AS CD_E_TC_ENCE,
+    Alt("Proc_Data Prisão", 0)                      AS CD_QTD_PRESOS
+RESIDENT TEMP_DIM_CASOS_DATA
+WHERE Len(Trim(IPL)) > 0;
+
+
+//=============================================================
+// SEÇÃO C — 1º critério: evento PF de prisão em flagrante
+//=============================================================
+
+// C1. Eventos PF de prisão em flagrante: um por id_evento
+//     (TEMP_EVENTOS_PRISOES_UNIFICADOS tem uma linha por preso).
+//     dt_prisao é texto DD/MM/AAAA (confirmado em 2026-12-14).
+TEMP_CD_EVENTOS_FLAGRANTE:
+NoConcatenate
+LOAD *
+WHERE Len(EV_CASO) > 0;
+LOAD
+    id_evento                                       AS EV_ID,
+    Only(Trim(IPL))                                 AS EV_CASO,
+    Only(ID_OPERACAO)                               AS EV_ID_OPERACAO,
+    Min(Floor(Alt(
+        dt_prisao,
+        Date#(Left(Trim(dt_prisao), 10), 'DD/MM/YYYY')
+    )))                                             AS EV_DT,
+    Count(DISTINCT nome_cpf_preso)                  AS EV_QTD_PRESOS
+RESIDENT TEMP_EVENTOS_PRISOES_UNIFICADOS
+WHERE cd_tipo_evento_fk = 'pf'
+  AND cd_tipo_prisao = 'FLAGRANTE'
+GROUP BY id_evento;
+
+// C2. Candidatos: todos os pares (evento, linha de prisão em flagrante) do mesmo Caso
+TEMP_CD_CANDIDATOS:
+NoConcatenate
+LOAD
+    EV_CASO                                         AS CASO_MATCH,
+    EV_ID,
+    EV_ID_OPERACAO,
+    EV_DT,
+    EV_QTD_PRESOS
+RESIDENT TEMP_CD_EVENTOS_FLAGRANTE;
+
+INNER JOIN (TEMP_CD_CANDIDATOS)
+LOAD
+    CASO_INTERVALO                                  AS CASO_MATCH,
+    CD_ID,
+    DT_CASO_DATA_INTERVALO                          AS CD_DT,
+    CD_QTD_PRESOS
+RESIDENT TEMP_CD_ALVO
+WHERE CD_E_FLAGRANTE = 1;
+
+LET vCdQtdEventosFlagrante = Alt(NoOfRows('TEMP_CD_EVENTOS_FLAGRANTE'), 0);
+DROP TABLE TEMP_CD_EVENTOS_FLAGRANTE;
+
+// C3. Diferenças de quantidade e de data (data ausente = 99999 dias)
+TEMP_CD_CANDIDATOS_DIF:
+NoConcatenate
+LOAD
+    *,
+    Fabs(EV_QTD_PRESOS - CD_QTD_PRESOS)             AS DIF_QTD,
+    Alt(Fabs(EV_DT - CD_DT), 99999)                 AS DIF_DIAS
+RESIDENT TEMP_CD_CANDIDATOS;
+
+DROP TABLE TEMP_CD_CANDIDATOS;
+
+// C4. Pareamento 1:1 em rodadas
+//     Exemplo do que as rodadas resolvem: no mesmo IPL, os eventos E1 e E2
+//     preferem a linha L1, e a 2ª opção de E2 é L2. Na 1ª rodada, L1 fica
+//     com E1 e E2 sobra. Na 2ª, E2 só disputa as linhas que sobraram e fica
+//     com L2. Sem a 2ª rodada (como no 051), L2 iria para o INTERVALO.
+LET vCdRodada        = 0;
+LET vCdNovosPares    = 1;
+LET vCdTotalRodadas  = '';
+
+DO WHILE vCdRodada < vCdRodadasPareamento and vCdNovosPares > 0
+
+    LET vCdRodada = vCdRodada + 1;
+
+    // Etapa 1: melhor linha do Casos_Data para cada evento
+    TEMP_CD_MATCH_EVENTO:
+    NoConcatenate
+    LOAD *
+    WHERE PRIMEIRO_DO_EVENTO = 1;
+    LOAD
+        *,
+        If(EV_ID = Previous(EV_ID), 0, 1)           AS PRIMEIRO_DO_EVENTO
+    RESIDENT TEMP_CD_CANDIDATOS_DIF
+    ORDER BY EV_ID, DIF_QTD, DIF_DIAS, CD_ID;
+
+    // Etapa 2: se vários eventos escolheram a mesma linha, fica o melhor evento
+    TEMP_CD_MATCH_RODADA:
+    NoConcatenate
+    LOAD *
+    WHERE PRIMEIRO_DA_LINHA = 1;
+    LOAD
+        CASO_MATCH,
+        EV_ID,
+        EV_ID_OPERACAO,
+        EV_DT,
+        EV_QTD_PRESOS,
+        CD_ID,
+        CD_DT,
+        CD_QTD_PRESOS,
+        DIF_QTD,
+        DIF_DIAS,
+        If(CD_ID = Previous(CD_ID), 0, 1)           AS PRIMEIRO_DA_LINHA
+    RESIDENT TEMP_CD_MATCH_EVENTO
+    ORDER BY CD_ID, DIF_QTD, DIF_DIAS, EV_ID;
+
+    DROP TABLE TEMP_CD_MATCH_EVENTO;
+
+    LET vCdNovosPares   = Alt(NoOfRows('TEMP_CD_MATCH_RODADA'), 0);
+    LET vCdTotalRodadas = '$(vCdTotalRodadas)' & ' R$(vCdRodada)=$(vCdNovosPares)';
+
+    IF vCdNovosPares > 0 THEN
+
+        // Acumula os pares da rodada
+        IF IsNull(TableNumber('TEMP_CD_MATCH')) THEN
+            TEMP_CD_MATCH:
+            NoConcatenate
+            LOAD
+                CASO_MATCH, EV_ID, EV_ID_OPERACAO, EV_DT, EV_QTD_PRESOS,
+                CD_ID, CD_DT, CD_QTD_PRESOS, DIF_QTD, DIF_DIAS,
+                $(vCdRodada)                        AS RODADA_PAREAMENTO
+            RESIDENT TEMP_CD_MATCH_RODADA;
+        ELSE
+            Concatenate (TEMP_CD_MATCH)
+            LOAD
+                CASO_MATCH, EV_ID, EV_ID_OPERACAO, EV_DT, EV_QTD_PRESOS,
+                CD_ID, CD_DT, CD_QTD_PRESOS, DIF_QTD, DIF_DIAS,
+                $(vCdRodada)                        AS RODADA_PAREAMENTO
+            RESIDENT TEMP_CD_MATCH_RODADA;
+        END IF
+
+        // Tira dos candidatos os eventos e as linhas já pareados
+        TEMP_CD_PAREADOS:
+        NoConcatenate
+        LOAD
+            EV_ID                                   AS PAREADO_EV_ID,
+            CD_ID                                   AS PAREADO_CD_ID
+        RESIDENT TEMP_CD_MATCH_RODADA;
+
+        TEMP_CD_CANDIDATOS_RESTANTES:
+        NoConcatenate
+        LOAD *
+        RESIDENT TEMP_CD_CANDIDATOS_DIF
+        WHERE Not Exists(PAREADO_EV_ID, EV_ID)
+          and Not Exists(PAREADO_CD_ID, CD_ID);
+
+        DROP TABLES TEMP_CD_CANDIDATOS_DIF, TEMP_CD_PAREADOS;
+        RENAME TABLE TEMP_CD_CANDIDATOS_RESTANTES TO TEMP_CD_CANDIDATOS_DIF;
+
+        IF Alt(NoOfRows('TEMP_CD_CANDIDATOS_DIF'), 0) = 0 THEN
+            LET vCdNovosPares = 0;
+        END IF
+
+    END IF
+
+    DROP TABLE TEMP_CD_MATCH_RODADA;
+
+LOOP
+
+DROP TABLE TEMP_CD_CANDIDATOS_DIF;
+
+TRACE >>> 055 — pares evento × linha por rodada:$(vCdTotalRodadas);
+
+// C5. Auditoria dos vínculos e validação da operação do evento
+AUDITORIA_VINCULOS_CASOS_DATA_EVENTOS_PRISAO:
+NoConcatenate
+LOAD
+    CASO_MATCH                                      AS IPL,
+    EV_ID                                           AS id_evento,
+    EV_ID_OPERACAO                                  AS ID_OPERACAO_DO_EVENTO,
+    If(Len(Trim(EV_ID_OPERACAO)) = 0, 'EVENTO_SEM_OPERACAO',
+        If(Exists(ID_OPERACAO_VALIDA_CD, EV_ID_OPERACAO), 'OPERACAO_NO_MODELO',
+            'OPERACAO_FORA_DO_MODELO'))             AS SITUACAO_OPERACAO_DO_EVENTO,
+    If(Len(Trim(EV_ID_OPERACAO)) > 0 and Exists(ID_OPERACAO_VALIDA_CD, EV_ID_OPERACAO),
+        EV_ID_OPERACAO)                             AS ID_OPERACAO_EVENTOS_CD,
+    CD_ID                                           AS "Proc_Data ID",
+    CD_ID,
+    RODADA_PAREAMENTO,
+    EV_QTD_PRESOS,
+    CD_QTD_PRESOS,
+    DIF_QTD,
+    Date(EV_DT)                                     AS DT_EVENTO,
+    Date(CD_DT)                                     AS DT_CASO_DATA,
+    DIF_DIAS,
+    If(DIF_QTD = 0 and DIF_DIAS = 0, 'ALTA',
+        If(DIF_QTD = 0, 'MEDIA',
+            If(DIF_QTD <= 5, 'BAIXA', 'MUITO_BAIXA'))) AS NIVEL_CONFIANCA,
+    Timestamp(Now())                                AS DT_PROCESSAMENTO
+RESIDENT TEMP_CD_MATCH;
+
+DROP TABLE TEMP_CD_MATCH;
+
+CALL StoreCsv('AUDITORIA_VINCULOS_CASOS_DATA_EVENTOS_PRISAO', '$(vCaminhoTabelasTeste)');
+
+TEMP_CD_DIAG_EVENTOS:
+NoConcatenate
+LOAD
+    Count(CD_ID)                                                        AS D_VINCULOS,
+    Sum(If(SITUACAO_OPERACAO_DO_EVENTO = 'OPERACAO_NO_MODELO', 1, 0))      AS D_COM_OPERACAO,
+    Sum(If(SITUACAO_OPERACAO_DO_EVENTO = 'EVENTO_SEM_OPERACAO', 1, 0))     AS D_SEM_OPERACAO,
+    Sum(If(SITUACAO_OPERACAO_DO_EVENTO = 'OPERACAO_FORA_DO_MODELO', 1, 0)) AS D_FORA_DO_MODELO
+RESIDENT AUDITORIA_VINCULOS_CASOS_DATA_EVENTOS_PRISAO;
+
+LET vCdVinculos       = Alt(Peek('D_VINCULOS',       0, 'TEMP_CD_DIAG_EVENTOS'), 0);
+LET vCdVincComOper    = Alt(Peek('D_COM_OPERACAO',   0, 'TEMP_CD_DIAG_EVENTOS'), 0);
+LET vCdVincSemOper    = Alt(Peek('D_SEM_OPERACAO',   0, 'TEMP_CD_DIAG_EVENTOS'), 0);
+LET vCdVincForaModelo = Alt(Peek('D_FORA_DO_MODELO', 0, 'TEMP_CD_DIAG_EVENTOS'), 0);
+DROP TABLE TEMP_CD_DIAG_EVENTOS;
+
+TRACE >>> 055 — eventos PF de flagrante: $(vCdQtdEventosFlagrante) — vinculados a uma linha do Casos_Data: $(vCdVinculos);
+TRACE >>> 055 — vínculos com operação do modelo: $(vCdVincComOper) — evento sem operação: $(vCdVincSemOper) — operação fora do modelo: $(vCdVincForaModelo);
+
+// C6. Operação do evento na linha do Casos_Data (uma linha por CD_ID: não multiplica)
+LEFT JOIN (TEMP_CD_ALVO)
+LOAD
+    CD_ID,
+    ID_OPERACAO_EVENTOS_CD
+RESIDENT AUDITORIA_VINCULOS_CASOS_DATA_EVENTOS_PRISAO;
+
+DROP TABLE AUDITORIA_VINCULOS_CASOS_DATA_EVENTOS_PRISAO;
+
+
+//=============================================================
+// SEÇÃO D — 2º critério: intervalo de deflagrações do Caso
+//=============================================================
+TEMP_CD_LINK:
+IntervalMatch (DT_CASO_DATA_INTERVALO, CASO_INTERVALO)
+LOAD
+    DT_INICIO_INTERVALO,
+    DT_FIM_INTERVALO,
+    CASO_INTERVALO
+RESIDENT TEMP_CD_INTERVALOS;
+
+LEFT JOIN (TEMP_CD_LINK)
+LOAD
+    CASO_INTERVALO,
+    DT_INICIO_INTERVALO,
+    DT_FIM_INTERVALO,
+    ID_OPERACAO_INTERVALO
+RESIDENT TEMP_CD_INTERVALOS;
+
+DROP TABLE TEMP_CD_INTERVALOS;
+
+// Intervalos sem sobreposição: uma operação por (Caso, data)
+LEFT JOIN (TEMP_CD_ALVO)
+LOAD
+    CASO_INTERVALO,
+    DT_CASO_DATA_INTERVALO,
+    ID_OPERACAO_INTERVALO
+RESIDENT TEMP_CD_LINK;
+
+DROP TABLE TEMP_CD_LINK;
+
+
+//=============================================================
+// SEÇÃO E — Operação por "Proc_Data ID" (antes da herança)
+//   EVENTO > INTERVALO > SEM_OPERACAO
+//   Only() devolve nulo se o mesmo "Proc_Data ID" tiver operações
+//   diferentes (mais de um Caso ou data na origem): fica 'AMBIGUO'.
+//=============================================================
+TEMP_CD_RESULTADO_BASE:
+NoConcatenate
+LOAD
+    CD_ID,
+    Only(CASO_INTERVALO)                            AS CASO_RES,
+    Only(DT_CASO_DATA_INTERVALO)                    AS DT_RES,
+    Max(CD_E_FLAGRANTE)                             AS CD_E_FLAGRANTE,
+    Max(CD_E_INDICIAMENTO)                          AS CD_E_INDICIAMENTO,
+    Max(CD_E_FLA_INST)                              AS CD_E_FLA_INST,
+    Max(CD_E_TC_ENCE)                               AS CD_E_TC_ENCE,
+    Only(ID_OPERACAO_CD)                            AS ID_OPERACAO_BASE,
+    Count(DISTINCT ID_OPERACAO_CD)                  AS QTD_OPERACOES_CD,
+    If(Count(DISTINCT ID_OPERACAO_CD) > 1, 'AMBIGUO',
+        Only(ORIGEM_CD))                            AS ORIGEM_BASE
+GROUP BY CD_ID;
+LOAD
+    CD_ID,
+    CASO_INTERVALO,
+    DT_CASO_DATA_INTERVALO,
+    CD_E_FLAGRANTE,
+    CD_E_INDICIAMENTO,
+    CD_E_FLA_INST,
+    CD_E_TC_ENCE,
+    If(Len(Trim(ID_OPERACAO_EVENTOS_CD)) > 0, ID_OPERACAO_EVENTOS_CD,
+        If(Len(Trim(ID_OPERACAO_INTERVALO)) > 0, ID_OPERACAO_INTERVALO)) AS ID_OPERACAO_CD,
+    If(Len(Trim(ID_OPERACAO_EVENTOS_CD)) > 0, 'EVENTO',
+        If(Len(Trim(ID_OPERACAO_INTERVALO)) > 0, 'INTERVALO', 'SEM_OPERACAO')) AS ORIGEM_CD
+RESIDENT TEMP_CD_ALVO;
+
+DROP TABLE TEMP_CD_ALVO;
+
+
+//=============================================================
+// SEÇÃO E2 — Flagrante instaurado herda a operação da prisão em flagrante
+//   (decisão de 2026-12-14). A prisão e a instauração do mesmo flagrante
+//   ficam na mesma operação, e o vPrisEmFlagrPorFlaInst por operação fecha.
+//
+//   Vale para as linhas com "Proc_Data Flagrante Instaurado ID" que não são
+//   elas mesmas de prisão em flagrante (essas já têm a própria operação).
+//   Prisão escolhida: linha de prisão em flagrante do mesmo Caso com a menor
+//   diferença de dias; empate, menor "Proc_Data ID". Sem limite de dias.
+//   Herda só se essa prisão tiver operação; senão, fica a do intervalo.
+//   Também vale para a contagem de TC instaurados (vTcoInst conta o mesmo
+//   campo). TC encerrados e indiciamentos seguem pelo intervalo.
+//=============================================================
+TEMP_CD_HERANCA_CAND:
+NoConcatenate
+LOAD
+    CASO_RES                                        AS CASO_HER,
+    CD_ID                                           AS HER_CD_ID,
+    DT_RES                                          AS HER_DT
+RESIDENT TEMP_CD_RESULTADO_BASE
+WHERE CD_E_FLA_INST = 1
+  AND CD_E_FLAGRANTE = 0
+  AND Len(CASO_RES) > 0;
+
+INNER JOIN (TEMP_CD_HERANCA_CAND)
+LOAD
+    CASO_RES                                        AS CASO_HER,
+    CD_ID                                           AS PRISAO_CD_ID,
+    DT_RES                                          AS PRISAO_DT,
+    ID_OPERACAO_BASE                                AS PRISAO_ID_OPERACAO,
+    ORIGEM_BASE                                     AS PRISAO_ORIGEM
+RESIDENT TEMP_CD_RESULTADO_BASE
+WHERE CD_E_FLAGRANTE = 1
+  AND Len(CASO_RES) > 0;
+
+// Diferença de dias entre a instauração e cada prisão candidata
+// (data ausente = 99999 dias)
+TEMP_CD_HERANCA_DIF:
+NoConcatenate
+LOAD
+    *,
+    Alt(Fabs(HER_DT - PRISAO_DT), 99999)            AS DIF_DIAS_HER
+RESIDENT TEMP_CD_HERANCA_CAND;
+
+DROP TABLE TEMP_CD_HERANCA_CAND;
+
+// Uma prisão por instauração: a mais próxima na data; empate, menor "Proc_Data ID"
+AUDITORIA_HERANCA_FLAGRANTE_INSTAURADO:
+NoConcatenate
+LOAD
+    CASO_HER                                        AS IPL,
+    HER_CD_ID,
+    Date(HER_DT)                                    AS DT_INSTAURACAO,
+    PRISAO_CD_ID,
+    Date(PRISAO_DT)                                 AS DT_PRISAO,
+    DIF_DIAS_HER                                    AS DIF_DIAS,
+    PRISAO_ID_OPERACAO                              AS ID_OPERACAO_HERDADA,
+    PRISAO_ORIGEM                                   AS ORIGEM_NA_PRISAO,
+    Timestamp(Now())                                AS DT_PROCESSAMENTO
+WHERE PRIMEIRA_PRISAO = 1;
+LOAD
+    *,
+    If(HER_CD_ID = Previous(HER_CD_ID), 0, 1)       AS PRIMEIRA_PRISAO
+RESIDENT TEMP_CD_HERANCA_DIF
+ORDER BY HER_CD_ID, DIF_DIAS_HER, PRISAO_CD_ID;
+
+DROP TABLE TEMP_CD_HERANCA_DIF;
+
+CALL StoreCsv('AUDITORIA_HERANCA_FLAGRANTE_INSTAURADO', '$(vCaminhoTabelasTeste)');
+
+// Só herda quando a prisão escolhida tem operação
+MAP_CD_HERANCA_OPERACAO:
+MAPPING LOAD
+    HER_CD_ID,
+    ID_OPERACAO_HERDADA
+RESIDENT AUDITORIA_HERANCA_FLAGRANTE_INSTAURADO
+WHERE Len(Trim(ID_OPERACAO_HERDADA)) > 0;
+
+DROP TABLE AUDITORIA_HERANCA_FLAGRANTE_INSTAURADO;
+
+// Resultado final: a operação herdada vence a do intervalo e o AMBIGUO
+TEMP_CD_RESULTADO:
+NoConcatenate
+LOAD
+    CD_ID,
+    CD_E_FLAGRANTE,
+    CD_E_INDICIAMENTO,
+    CD_E_FLA_INST,
+    CD_E_TC_ENCE,
+    QTD_OPERACOES_CD,
+    ORIGEM_BASE,
+    If(Len(OPERACAO_HERDADA) > 0, OPERACAO_HERDADA, ID_OPERACAO_BASE)  AS ID_OPERACAO_CASOS_DATA,
+    If(Len(OPERACAO_HERDADA) > 0, 'PRISAO_FLAGRANTE', ORIGEM_BASE)     AS ORIGEM_ID_OPERACAO_CASOS_DATA;
+LOAD
+    *,
+    ApplyMap('MAP_CD_HERANCA_OPERACAO', CD_ID, Null())                 AS OPERACAO_HERDADA
+RESIDENT TEMP_CD_RESULTADO_BASE;
+
+DROP TABLE TEMP_CD_RESULTADO_BASE;
+
+// Auditoria: resultado por "Proc_Data ID"
+CALL StoreCsv('TEMP_CD_RESULTADO', '$(vCaminhoTabelasTeste)');
+
+
+TEMP_CD_DIAG:
+NoConcatenate
+LOAD
+    Count(CD_ID)                                                            AS D_TOTAL,
+    Sum(CD_E_FLAGRANTE)                                                     AS D_FLAGRANTE,
+    Sum(CD_E_INDICIAMENTO)                                                  AS D_INDICIAMENTO,
+    Sum(CD_E_FLA_INST)                                                      AS D_FLA_INST,
+    Sum(CD_E_TC_ENCE)                                                       AS D_TC_ENCE,
+    Sum(If(ORIGEM_ID_OPERACAO_CASOS_DATA = 'EVENTO', 1, 0))                 AS D_EVENTO,
+    Sum(If(ORIGEM_ID_OPERACAO_CASOS_DATA = 'PRISAO_FLAGRANTE', 1, 0))       AS D_HERDADA,
+    Sum(If(ORIGEM_ID_OPERACAO_CASOS_DATA = 'PRISAO_FLAGRANTE' and ORIGEM_BASE = 'AMBIGUO', 1, 0)) AS D_HERDADA_DE_AMBIGUO,
+    Sum(If(ORIGEM_ID_OPERACAO_CASOS_DATA = 'INTERVALO', 1, 0))              AS D_INTERVALO,
+    Sum(If(ORIGEM_ID_OPERACAO_CASOS_DATA = 'SEM_OPERACAO', 1, 0))           AS D_SEM_OPERACAO,
+    Sum(If(ORIGEM_ID_OPERACAO_CASOS_DATA = 'AMBIGUO', 1, 0))                AS D_AMBIGUO
+RESIDENT TEMP_CD_RESULTADO;
+
+LET vCdTotal       = Alt(Peek('D_TOTAL',        0, 'TEMP_CD_DIAG'), 0);
+LET vCdFlagrante   = Alt(Peek('D_FLAGRANTE',    0, 'TEMP_CD_DIAG'), 0);
+LET vCdIndiciam    = Alt(Peek('D_INDICIAMENTO', 0, 'TEMP_CD_DIAG'), 0);
+LET vCdFlaInst     = Alt(Peek('D_FLA_INST',     0, 'TEMP_CD_DIAG'), 0);
+LET vCdTcEnce      = Alt(Peek('D_TC_ENCE',      0, 'TEMP_CD_DIAG'), 0);
+LET vCdEvento      = Alt(Peek('D_EVENTO',       0, 'TEMP_CD_DIAG'), 0);
+LET vCdHerdada     = Alt(Peek('D_HERDADA',      0, 'TEMP_CD_DIAG'), 0);
+LET vCdHerdadaAmb  = Alt(Peek('D_HERDADA_DE_AMBIGUO', 0, 'TEMP_CD_DIAG'), 0);
+LET vCdIntervalo   = Alt(Peek('D_INTERVALO',    0, 'TEMP_CD_DIAG'), 0);
+LET vCdSemOperacao = Alt(Peek('D_SEM_OPERACAO', 0, 'TEMP_CD_DIAG'), 0);
+LET vCdAmbiguo     = Alt(Peek('D_AMBIGUO',      0, 'TEMP_CD_DIAG'), 0);
+DROP TABLE TEMP_CD_DIAG;
+
+TRACE >>> 055 — linhas no alcance: $(vCdTotal) — prisão em flagrante: $(vCdFlagrante) — indiciamento: $(vCdIndiciam) — flagrante instaurado: $(vCdFlaInst) — TC encerrado: $(vCdTcEnce);
+TRACE >>> 055 — origem da operação: EVENTO $(vCdEvento) — PRISAO_FLAGRANTE $(vCdHerdada) (das quais $(vCdHerdadaAmb) eram AMBIGUO) — INTERVALO $(vCdIntervalo) — SEM_OPERACAO $(vCdSemOperacao) — AMBIGUO $(vCdAmbiguo);
+
+IF $(vCdAmbiguo) > 0 THEN
+    TRACE *** AVISO: $(vCdAmbiguo) linhas do Casos_Data com mais de uma operação possível (ficaram sem operação). Ver TEMP_CD_RESULTADO.csv ***;
+END IF
+
+
+//=============================================================
+// SEÇÃO F — Grava a operação na TEMP_DIM_CASOS_DATA
+//   TEMP_CD_RESULTADO tem uma linha por "Proc_Data ID": não multiplica.
+//=============================================================
+LEFT JOIN (TEMP_DIM_CASOS_DATA)
+LOAD
+    CD_ID                                           AS "Proc_Data ID",
+    ID_OPERACAO_CASOS_DATA,
+    ORIGEM_ID_OPERACAO_CASOS_DATA
+RESIDENT TEMP_CD_RESULTADO;
+
+DROP TABLES TEMP_CD_RESULTADO, TEMP_CD_OPERACOES_VALIDAS;
+
+
+// Limpeza das variáveis
+LET vCdRodadasPareamento   = ;
+LET vCdRodada              = ;
+LET vCdNovosPares          = ;
+LET vCdTotalRodadas        = ;
+LET vCdQtdEventosFlagrante = ;
+LET vCdVinculos            = ;
+LET vCdVincComOper         = ;
+LET vCdVincSemOper         = ;
+LET vCdVincForaModelo      = ;
+LET vCdTotal               = ;
+LET vCdFlagrante           = ;
+LET vCdIndiciam            = ;
+LET vCdFlaInst             = ;
+LET vCdTcEnce              = ;
+LET vCdEvento              = ;
+LET vCdHerdada             = ;
+LET vCdHerdadaAmb          = ;
+LET vCdIntervalo           = ;
+LET vCdSemOperacao         = ;
+LET vCdAmbiguo             = ;
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> CONCLUÍDA ADIÇÃO DE ID_OPERACAO_CASOS_DATA À TEMP_DIM_CASOS_DATA;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;

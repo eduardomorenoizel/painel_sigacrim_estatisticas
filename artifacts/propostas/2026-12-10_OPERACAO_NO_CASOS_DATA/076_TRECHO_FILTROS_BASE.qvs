@@ -1,0 +1,76 @@
+//=============================================================
+// PROPOSTA 2026-12-14 — TRECHO DO
+// qlik/app/07_variaveis_de_metricas/076_VARIAVEIS_DE_METRICAS_DO_EPOL.qvs
+//
+// 1. Substitui o bloco "FILTROS BASE" (hoje nas linhas 884-916, do cabeçalho
+//    "// FILTROS BASE" até a linha do vFDurMedReRecAtivRelatSemTipo).
+// 2. Troca 'vFCasosData' por 'vFCasosDataOperAtribuida' em dois CALL:
+//        vIndiciam (hoje na linha 1000)
+//        vTcoEnce  (hoje na linha 1036)
+//    Os demais CALL não mudam.
+//=============================================================
+
+//==============================================================================================
+// FILTROS BASE
+//==============================================================================================
+
+//----------------------------------------------------------------------------------------------
+// Vínculo das linhas do Casos_Data com operação (tra 055 e 067; decisão de 2026-12-14)
+//
+// Cada linha do Casos_Data tem na link table:
+//   'Operações do Caso'  — uma linha para cada operação do Caso (todas as linhas do Casos_Data);
+//   'Operação Atribuída' — uma linha com UMA operação (só prisões em flagrante, indiciamentos,
+//                          flagrantes instaurados e TC encerrados).
+// Toda métrica do Casos_Data filtra UM dos vínculos:
+//   - uma operação: vPrisEmFlagr*, vIndiciam, vIndiciamEmAreaFront, vFlaInst*, vTcoInst, vTcoEnce
+//     (o fato, se ocorreu numa operação, ocorreu numa só; a soma por operação = total);
+//   - todas as operações do Caso: as demais (IPL instaurados, relatados, solucionados,
+//     RE de recuperação de ativos, durações e percentuais).
+// Sem seleção de operação, os totais são os mesmos nos dois vínculos.
+//----------------------------------------------------------------------------------------------
+SET vFVincOperAtribuida = [Vínculo da Operação] = {'Operação Atribuída'};
+SET vFVincOperDoCaso    = [Vínculo da Operação] = {'Operações do Caso'};
+
+// Filtros base para métricas ProcData (Casos_Data sem [Tipo da Data])
+SET vFCasosData              = [Tipo do Fato] = {'Casos_Data'},$(vFVincOperDoCaso),$(vFCasoComApreensaoSelecionada);
+SET vFCasosDataOperAtribuida = [Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+
+// Filtros ProcData com condições adicionais — uma operação
+SET vFPrisEmFlagr = [Proc_Data Tipo] = {'Prisão Flagrante'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+SET vFPrisEmFlagrInt = [Proc_Data Tipo] = {'Prisão Flagrante'},[É Flagrante de Iniciativa Interna] = {'Sim'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+SET vFPrisEmFlagrExt = [Proc_Data Tipo] = {'Prisão Flagrante'},[É Flagrante de Iniciativa Externa] = {'Sim'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+
+// Filtros ProcData com condições adicionais — todas as operações do Caso
+SET vFIplInstInicProp = [Proc. Origem Documento] = {'PF - Polícia Federal'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperDoCaso),$(vFCasoComApreensaoSelecionada);
+SET vFReRecAtiv = [Proc. Matéria Registro Especial] = {'Recuperação de ativos'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperDoCaso),$(vFCasoComApreensaoSelecionada);
+SET vFDurMedIplRelat = [Proc_Data IPL Relatado ID] = {"*"},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperDoCaso),$(vFCasoComApreensaoSelecionada);
+
+// Filtros InstData — uma operação
+SET vFFlaInstBase = [Foi Instaurado por Flagrante] = {'Sim'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+SET vFFlaInstInt = [É Flagrante de Iniciativa Interna] = {'Sim'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+SET vFFlaInstExt = [É Flagrante de Iniciativa Externa] = {'Sim'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+SET vFTcoInst = [Foi Instaurado por TC] = {'Sim'},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+SET vFIndiciamFront = [AREA_FRONTEIRA] = {"SIM"},[Tipo do Fato] = {'Casos_Data'},$(vFVincOperAtribuida),$(vFCasoComApreensaoSelecionada);
+
+// Filtros EmAnd — IplEmAnd e DurMedIplEmAnd (DIM_CASOS, sem mudança)
+SET vFIplEmAndSemRel = [Proc. Tipo] = {'IPL'},[Proc. Situação] = {'Em Andamento'},$(vSemRelDatasApreeOperCasos);
+SET vFIplEmAndVazio = [Proc. Tipo] = {'IPL'},[Proc. Situação] = {'Em Andamento'},[Data] =,[Ano] =,[Mês] =,[Proc_Data Data Ano] =,[Proc_Data Data Mês] =,[Proc_Data Data] =;
+
+// Filtros EmAnd — ReRecAtivEmAnd e DurMedReRecAtivEmAnd (DIM_CASOS, sem mudança)
+SET vFReRecAtivEmAndSemRel = [Proc. Matéria Registro Especial] = {'Recuperação de ativos'},[Proc. Tipo] = {'RE'},[Proc. Situação] = {'Em Andamento'},$(vSemRelDatasApreeOperCasos);
+SET vFReRecAtivEmAndVazio = [Proc. Matéria Registro Especial] = {'Recuperação de ativos'},[Proc. Tipo] = {'RE'},[Proc. Situação] = {'Em Andamento'},[Data] =,[Ano] =,[Mês] =;
+
+// Filtros DurMedReRecAtivRelat — padrão especial (ComTipo inclui [Tipo do Fato] e [Tipo da Data]) — todas as operações do Caso
+SET vFDurMedReRecAtivRelatComTipo = [Proc_Data RE Relatado ID] = {"*"},[Tipo do Fato] = {'Casos_Data'},[Tipo da Data] = {'Evento do Caso'},$(vFVincOperDoCaso),$(vFCasoComApreensaoSelecionada);
+SET vFDurMedReRecAtivRelatSemTipo = [Proc_Data RE Relatado ID] = {"*"},$(vFVincOperDoCaso),$(vFCasoComApreensaoSelecionada);
+
+
+//=============================================================
+// CALL que mudam (substituir as linhas atuais)
+//=============================================================
+
+// Indiciamentos (hoje: 'vFCasosData')
+// CALL GerarMetricaSomaCompletaProcData('vIndiciam', 'vFCasosDataOperAtribuida', '[Proc_Data Indiciamento]');
+
+// TC encerrados (hoje: 'vFCasosData')
+// CALL GerarMetricaContagemCompletaInstData('vTcoEnce', 'vFCasosDataOperAtribuida', '[Proc_Data TC Encerrado ID]');

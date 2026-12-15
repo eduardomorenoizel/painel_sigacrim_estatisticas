@@ -201,6 +201,15 @@ As variáveis de métricas são calculadas antes das medidas mestras e ficam em 
 - Métricas "Em Andamento" (`vIplEmAnd`, `vDurMedIplEmAnd`, `vReRecAtivEmAnd`, `vDurMedReRecAtivEmAnd`) não têm corte: são retrato do estoque na data da carga.
 - IPLs anteriores a 2022 ficam no modelo só para dar atributos (unidade, instauração) às apreensões, operações e eventos de 2022 em diante.
 
+### Operação nos indicadores do Casos_Data (decisão de 2026-12-15, proposta ainda não aplicada)
+- **Uma operação por linha** (a soma por operação = total): `vPrisEmFlagr`, `vPrisEmFlagrInt`, `vPrisEmFlagrExt`, `vIndiciam`,
+  `vIndiciamEmAreaFront`, `vFlaInst`, `vFlaInstInt`, `vFlaInstExt`, `vTcoInst`, `vTcoEnce`. Filtro `[Vínculo da Operação] = {'Operação Atribuída'}`.
+- **Todas as operações do Caso**: `vIplInst`, `vIplInstInicProp`, `vIplRelat`, `vIplSoluc`, `vIplComAutIdent`, `vIplNaoCrime`, `vIplNaoSoluc`,
+  `vReRecAtivInst`, `vReRecAtivRelat`, durações e percentuais. Filtro `[Vínculo da Operação] = {'Operações do Caso'}`.
+- `vIndiciamEmAreaFront` = indiciamentos cuja operação **atribuída** é de fronteira.
+- `vTcoInst` conta `[Proc_Data Flagrante Instaurado ID]` com `[Foi Instaurado por TC] = 'Sim'`; está correto pela regra de negócio.
+- Regras de atribuição: `artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/README.md`.
+
 ### Prisões em Eventos
 - **Fonte**: `FATO_EVENTOS_PRISOES` (eventos PF, externos e estrangeiros)
 - **Definição**: Prisões registradas nos eventos operacionais

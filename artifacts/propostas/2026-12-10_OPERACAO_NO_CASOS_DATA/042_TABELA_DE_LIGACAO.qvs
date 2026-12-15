@@ -1,0 +1,48 @@
+//=============================================================
+// PROPOSTA 2026-12-10 (revista em 2026-12-14) — SUBSTITUI INTEGRALMENTE O
+// qlik/app/04_tabela_de_ligacao/042_TABELA_DE_LIGACAO.qvs
+//
+// Única mudança: carrega o campo [Vínculo da Operação] (tra 067), usado nos
+// filtros base das métricas do Casos_Data no app 076. Sem ele, as métricas
+// do ePol ficam sem nenhum valor.
+//=============================================================
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Iniciando carga da Tabela de Ligacao;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+
+[LINK_TABLE_APREENSOES_OPERACOES_CASOS]:
+LOAD DISTINCT
+    [%CASOSKEY]
+    ,[%OPERACOESKEY]
+    ,[%APREENSOESKEY]
+    ,[%SUBCLASSESKEY]
+    ,[%EVENTOSKEY]
+    ,[Data]
+    ,[Ano]
+    ,[Mês]
+    ,[Mês (Num)]
+    ,[Tipo da Data]
+    ,[Fonte]
+    ,[Tipo do Fato]
+    ,[Vínculo da Operação]
+    ,[%UNIDADE_KEY]
+    ,[Unidade Sigla do Caso]
+    ,[Unidade UF do Caso]
+    ,[Área de Atribuição do Caso]
+    ,[Diretoria do Caso]
+    ,[Coordenação-Geral do Caso]
+    ,[%CASOSDATAKEY]
+    ,[Unidade Sigla do Evento Operacional]
+    ,[Unidade UF do Evento Operacional]
+    ,[Área de Atribuição do Evento Operacional]
+    ,[Diretoria do Evento Operacional]
+    ,[Coordenação-Geral do Evento Operacional]
+    ,[%EVENTOSAPREENSOESKEY]
+    ,[%EVENTOSPRISOESKEY]
+FROM [$(vCaminhoTransformadosV3)LINK_TABLE_APREENSOES_OPERACOES_CASOS.qvd]
+(qvd);
+
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
+TRACE >>> Concluída carga da Tabela de Ligacao;
+TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;

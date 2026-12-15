@@ -1,0 +1,187 @@
+//=============================================================
+// PROPOSTA 2026-12-10 — TRECHO A ACRESCENTAR AO FINAL DO
+// qlik/tra/02_subrotinas_e_variaveis/022_SUBROTINAS.qvs
+//
+// SUB MontarIntervalosOperacoes: seções A2 a D do 052 (versão de
+// 2026-11-18), sem mudança de regra, transformadas em SUB para que o
+// 052 (apreensões) e o 055 (Casos_Data) usem a mesma montagem.
+//=============================================================
+
+/*
+MontarIntervalosOperacoes(pTabelaEntrada, pTabelaSaida, pTabelaDiagnostico)
+
+Monta, para cada Caso (IPL ou RE), intervalos contíguos de datas, um por
+operação, a partir das datas de deflagração:
+    - antes da 1ª deflagração               -> 1ª operação (início 01/01/1900)
+    - da deflagração k até a véspera da k+1 -> operação k
+    - a partir da última deflagração        -> última operação (fim 31/12/9999)
+Empate (mesmo Caso + mesma data): fica a operação de maior DT_CADASTRO;
+depois, a de maior ID_OPERACAO.
+
+Entrada (pTabelaEntrada), uma linha por (Caso, operação, tipo de vínculo):
+    CASO_INTERVALO          Caso no formato AAAA.NNNNNNN
+    ID_OPERACAO_INTERVALO   ID da operação
+    DT_DEFLAGRACAO_BRUTA    data numérica ou texto 'DD/MM/AAAA' (com ou sem hora)
+    DT_CADASTRO_BRUTA       idem; pode ser nula (vira 0 no desempate)
+    TIPO_VINCULO_INTERVALO  'IPL', 'RE' etc.
+A tabela de entrada é apagada pela SUB.
+
+Saída (pTabelaSaida), uma linha por intervalo:
+    CASO_INTERVALO, ID_OPERACAO_INTERVALO, TIPO_VINCULO_INTERVALO,
+    DT_INICIO_INTERVALO, DT_FIM_INTERVALO
+
+Diagnóstico: os empates são gravados em <pTabelaDiagnostico>.csv na pasta
+vCaminhoTabelasTeste (a tabela não fica na memória).
+*/
+SUB MontarIntervalosOperacoes(pTabelaEntrada, pTabelaSaida, pTabelaDiagnostico)
+
+    // A2. Operações cuja data de deflagração não foi reconhecida
+    TEMP_SUB_INTERVALOS_DIAG_DATAS:
+    NoConcatenate
+    LOAD
+        Count(DISTINCT ID_OPERACAO_INTERVALO) AS DIAG_QTD
+    RESIDENT $(pTabelaEntrada)
+    WHERE IsNull(Alt(DT_DEFLAGRACAO_BRUTA, Date#(Left(Trim(DT_DEFLAGRACAO_BRUTA), 10), 'DD/MM/YYYY')));
+
+    LET vSubIntDatasPerdidas = Alt(Peek('DIAG_QTD', 0, 'TEMP_SUB_INTERVALOS_DIAG_DATAS'), 0);
+    DROP TABLE TEMP_SUB_INTERVALOS_DIAG_DATAS;
+
+    IF $(vSubIntDatasPerdidas) > 0 THEN
+        TRACE *** AVISO ($(pTabelaSaida)): $(vSubIntDatasPerdidas) operações com DT_DEFLAGRACAO não reconhecida ficaram fora dos intervalos. ***;
+    END IF
+
+    // A3. Uma linha por (Caso, operação, data de deflagração)
+    TEMP_SUB_INTERVALOS_CASOS_OPERACOES:
+    NoConcatenate
+    LOAD
+        CASO_INTERVALO,
+        ID_OPERACAO_INTERVALO,
+        DT_DEFLAGRACAO_INTERVALO,
+        Max(DT_CADASTRO_INTERVALO)                      AS DT_CADASTRO_INTERVALO,
+        Concat(DISTINCT TIPO_VINCULO_INTERVALO, '+')    AS TIPO_VINCULO_INTERVALO
+    WHERE Not IsNull(DT_DEFLAGRACAO_INTERVALO)
+    GROUP BY CASO_INTERVALO, ID_OPERACAO_INTERVALO, DT_DEFLAGRACAO_INTERVALO;
+    LOAD
+        CASO_INTERVALO,
+        ID_OPERACAO_INTERVALO,
+        Date(Floor(Alt(
+            DT_DEFLAGRACAO_BRUTA,
+            Date#(Left(Trim(DT_DEFLAGRACAO_BRUTA), 10), 'DD/MM/YYYY')
+        )))                                             AS DT_DEFLAGRACAO_INTERVALO,
+        Alt(
+            DT_CADASTRO_BRUTA,
+            Date#(Left(Trim(DT_CADASTRO_BRUTA), 10), 'DD/MM/YYYY'),
+            0
+        )                                               AS DT_CADASTRO_INTERVALO,
+        TIPO_VINCULO_INTERVALO
+    RESIDENT $(pTabelaEntrada)
+    WHERE Len(CASO_INTERVALO) > 0;
+
+    DROP TABLE $(pTabelaEntrada);
+
+    // B. Diagnóstico de empates (mesmo Caso + mesma data com mais de uma operação)
+    TEMP_SUB_INTERVALOS_DIAG_CONFLITOS:
+    NoConcatenate
+    LOAD
+        CASO_INTERVALO                                  AS DIAG_CASO,
+        DT_DEFLAGRACAO_INTERVALO                        AS DIAG_DT_DEFLAGRACAO,
+        Count(DISTINCT ID_OPERACAO_INTERVALO)           AS DIAG_QTD_OPERACOES,
+        Concat(DISTINCT ID_OPERACAO_INTERVALO & ' (' & TIPO_VINCULO_INTERVALO & ')', ' | ')
+                                                        AS DIAG_OPERACOES
+    RESIDENT TEMP_SUB_INTERVALOS_CASOS_OPERACOES
+    GROUP BY CASO_INTERVALO, DT_DEFLAGRACAO_INTERVALO;
+
+    $(pTabelaDiagnostico):
+    NoConcatenate
+    LOAD *
+    RESIDENT TEMP_SUB_INTERVALOS_DIAG_CONFLITOS
+    WHERE DIAG_QTD_OPERACOES > 1;
+
+    DROP TABLE TEMP_SUB_INTERVALOS_DIAG_CONFLITOS;
+
+    LET vSubIntConflitos = Alt(NoOfRows('$(pTabelaDiagnostico)'), 0);
+
+    IF $(vSubIntConflitos) > 0 THEN
+        TRACE *** AVISO ($(pTabelaSaida)): $(vSubIntConflitos) combinações (Caso + DT_DEFLAGRACAO) com mais de 1 operação — fica a de maior DT_CADASTRO (depois maior ID_OPERACAO). Ver $(pTabelaDiagnostico).csv ***;
+        CALL StoreCsv('$(pTabelaDiagnostico)', '$(vCaminhoTabelasTeste)');
+    END IF
+
+    IF Not IsNull(TableNumber('$(pTabelaDiagnostico)')) THEN
+        DROP TABLE $(pTabelaDiagnostico);
+    END IF
+
+    // C. Uma deflagração por (Caso, data): a operação mais recente
+    TEMP_SUB_INTERVALOS_ORDENADAS:
+    NoConcatenate
+    LOAD
+        CASO_INTERVALO,
+        DT_DEFLAGRACAO_INTERVALO,
+        ID_OPERACAO_INTERVALO,
+        TIPO_VINCULO_INTERVALO,
+        If(
+            CASO_INTERVALO = Previous(CASO_INTERVALO)
+            and DT_DEFLAGRACAO_INTERVALO = Previous(DT_DEFLAGRACAO_INTERVALO),
+            0,
+            1
+        )                                               AS PRIMEIRA_DO_DIA
+    RESIDENT TEMP_SUB_INTERVALOS_CASOS_OPERACOES
+    ORDER BY CASO_INTERVALO ASC,
+             DT_DEFLAGRACAO_INTERVALO ASC,
+             DT_CADASTRO_INTERVALO DESC,
+             ID_OPERACAO_INTERVALO DESC;
+
+    DROP TABLE TEMP_SUB_INTERVALOS_CASOS_OPERACOES;
+
+    TEMP_SUB_INTERVALOS_DEFLAGRACOES:
+    NoConcatenate
+    LOAD
+        CASO_INTERVALO,
+        DT_DEFLAGRACAO_INTERVALO,
+        ID_OPERACAO_INTERVALO,
+        TIPO_VINCULO_INTERVALO
+    RESIDENT TEMP_SUB_INTERVALOS_ORDENADAS
+    WHERE PRIMEIRA_DO_DIA = 1;
+
+    DROP TABLE TEMP_SUB_INTERVALOS_ORDENADAS;
+
+    // D1. Fim do intervalo: véspera da próxima deflagração do mesmo Caso
+    TEMP_SUB_INTERVALOS_FIM:
+    NoConcatenate
+    LOAD
+        CASO_INTERVALO,
+        DT_DEFLAGRACAO_INTERVALO,
+        ID_OPERACAO_INTERVALO,
+        TIPO_VINCULO_INTERVALO,
+        If(
+            CASO_INTERVALO = Previous(CASO_INTERVALO),
+            Date(Previous(DT_DEFLAGRACAO_INTERVALO) - 1),
+            Date(MakeDate(9999, 12, 31))
+        )                                               AS DT_FIM_INTERVALO
+    RESIDENT TEMP_SUB_INTERVALOS_DEFLAGRACOES
+    ORDER BY CASO_INTERVALO ASC, DT_DEFLAGRACAO_INTERVALO DESC;
+
+    DROP TABLE TEMP_SUB_INTERVALOS_DEFLAGRACOES;
+
+    // D2. Início do intervalo: a própria deflagração; a 1ª do Caso começa em 01/01/1900
+    $(pTabelaSaida):
+    NoConcatenate
+    LOAD
+        CASO_INTERVALO,
+        ID_OPERACAO_INTERVALO,
+        TIPO_VINCULO_INTERVALO,
+        If(
+            CASO_INTERVALO = Previous(CASO_INTERVALO),
+            DT_DEFLAGRACAO_INTERVALO,
+            Date(MakeDate(1900, 1, 1))
+        )                                               AS DT_INICIO_INTERVALO,
+        DT_FIM_INTERVALO
+    RESIDENT TEMP_SUB_INTERVALOS_FIM
+    ORDER BY CASO_INTERVALO ASC, DT_DEFLAGRACAO_INTERVALO ASC;
+
+    DROP TABLE TEMP_SUB_INTERVALOS_FIM;
+
+    LET vSubIntDatasPerdidas = ;
+    LET vSubIntConflitos     = ;
+
+END SUB
+//-----------------------------------------------------------------------------------------------
