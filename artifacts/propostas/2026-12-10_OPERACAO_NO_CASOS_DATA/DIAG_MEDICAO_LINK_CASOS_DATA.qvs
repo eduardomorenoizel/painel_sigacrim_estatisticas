@@ -174,7 +174,7 @@ LET vMedCrescPerc   = Num(If($(vMedHoje) > 0, $(vMedCrescimento) / $(vMedHoje)),
 TRACE >>> MEDICAO — linhas do Casos_Data (Proc_Data ID distintos): $(vMedLinhasCasosData);
 TRACE >>> MEDICAO — HOJE: após join SIGACrim $(vMedHojeSigacrim) — após join Palas $(vMedHoje) — com operação $(vMedHojeComOper) — com operação Palas $(vMedHojePalas) (esperado 0);
 TRACE >>> MEDICAO — NOVO Operações do Caso: só IPL SIGACrim $(vMedNovoIpl) — + RE $(vMedNovoIplRe) — + Palas $(vMedNovoOperDoCaso);
-TRACE >>> MEDICAO — NOVO Operação Atribuída: $(vMedAtribuida) (prisão $(vMedAtribFlagrante), indiciamento $(vMedAtribIndiciam), flagrante instaurado $(vMedAtribFlaInst), dos quais sem prisão na mesma linha $(vMedAtribFlaInstSemPrisao), TC encerrado $(vMedAtribTcEnce); uma linha pode estar em mais de um grupo);
+TRACE >>> MEDICAO — NOVO Operação Atribuída: $(vMedAtribuida) (prisão $(vMedAtribFlagrante), indiciamento $(vMedAtribIndiciam), flagrante instaurado $(vMedAtribFlaInst), dos quais sem prisão na mesma linha $(vMedAtribFlaInstSemPrisao), TC encerrado $(vMedAtribTcEnce) — uma linha pode estar em mais de um grupo);
 TRACE >>> MEDICAO — TOTAL Casos_Data: HOJE $(vMedHoje) — NOVO $(vMedNovo) — crescimento $(vMedCrescimento) ($(vMedCrescPerc));
 
 // Tabela para guardar a medição
