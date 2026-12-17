@@ -1,0 +1,505 @@
+//=============================================================
+// DIAGNÓSTICO TEMPORÁRIO (2026-12-16) — NÃO É PARTE DA PROPOSTA
+// Quanto dá para enxugar o vínculo 'Operações do Caso' do Casos_Data
+//
+// Onde pôr: igual ao DIAG_MEDICAO_LINK_CASOS_DATA.qvs — aba temporária no
+// tra ATUAL, logo ANTES da aba 067. Não precisa aplicar a proposta.
+// Só lê: não altera nenhuma tabela do modelo e apaga tudo o que cria.
+// Depois da medição, apagar a aba.
+//
+// Resultado: linhas TRACE "ENXUGAR" e os arquivos
+//   $(vCaminhoTabelasTeste)MEDICAO_ENXUGAR_RESUMO.csv
+//   $(vCaminhoTabelasTeste)MEDICAO_ENXUGAR_POR_TIPO.csv
+//   $(vCaminhoTabelasTeste)MEDICAO_ENXUGAR_CAMPOS.csv  (campos do Casos_Data
+//     no app, se o 076 usa cada um e quantas linhas o preenchem)
+//
+// Aviso do editor: o verificador de sintaxe do VS Code marca erro nos LOAD
+// com $(vEnxExprLinha) e $(vEnxExprSoma), porque não expande variáveis.
+// No reload as variáveis são expandidas antes, e a sintaxe fica correta.
+//
+// Regra verificada (app 076, filtros base da proposta):
+//   As métricas que filtram 'Operações do Caso' (vFCasosData, vFIplInstInicProp,
+//   vFReRecAtiv, vFDurMedIplRelat, vFDurMedReRecAtivRelat*) só contam ou somam
+//   estes campos do Casos_Data:
+//     [Proc_Data IPL Instaurado ID]   vIplInst, vIplInstInicProp
+//     [Proc_Data IPL Relatado ID]     vIplRelat, denominadores dos vPerc*, vDurMedIplRelat
+//     [Proc_Data IPL Solucionado], [... Autoria Identificada], [... Não Crime],
+//     [... Não Solucionado]           vIplSoluc, vIplComAutIdent, vIplNaoCrime, vIplNaoSoluc
+//     [Proc_Data RE Instaurado ID]    vReRecAtivInst
+//     [Proc_Data RE Relatado ID]      vReRecAtivRelat, vDurMedReRecAtivRelat
+//   (as durações só contam com o Relatado ID preenchido, pelo filtro {"*"}).
+//   Uma linha sem nenhum desses campos não muda nenhuma métrica do vínculo
+//   'Operações do Caso' e pode sair desse vínculo.
+//   Os flags do IPL vêm "faltando ou 1" (ext 111). Como Count() conta qualquer
+//   valor não nulo, o teste é Len(Trim()) > 0, não "= 1".
+//
+// Categorias de cada "Proc_Data ID":
+//   1 — no alcance da 'Operação Atribuída' E com campo do 'Operações do Caso':
+//       fica nos dois vínculos.
+//   2 — no alcance da 'Operação Atribuída' SEM campo do 'Operações do Caso':
+//       sai do 'Operações do Caso' (cenário A); continua na link table pela
+//       'Operação Atribuída'.
+//   3 — fora do alcance, com campo: fica só no 'Operações do Caso' (como hoje).
+//   4 — fora do alcance, sem campo: não entra em nenhuma métrica. Sai no
+//       cenário B e fica SEM linha na link table (o fato continua no
+//       FATO_CASOS_DATA, mas não responde a filtros de data, unidade nem
+//       operação). Só é seguro se nenhuma tabela ou relatório do front-end
+//       listar essas linhas. Ver o MEDICAO_ENXUGAR_POR_TIPO.csv.
+//=============================================================
+
+TRACE >>> ENXUGAR — início;
+
+// Uma linha por "Proc_Data ID", com o Caso como o 067 usa
+MED_CD:
+NoConcatenate
+LOAD DISTINCT
+    "Proc_Data ID"                                  AS MED_CD_ID,
+    IPL                                             AS MED_CASO
+RESIDENT TEMP_DIM_CASOS_DATA;
+
+
+//-------------------------------------------------------------
+// HOJE (referência): LEFT JOIN com o SIGACrim pelo IPL (o Palas soma 0)
+//-------------------------------------------------------------
+MED_HOJE:
+NoConcatenate
+LOAD MED_CD_ID, MED_CASO RESIDENT MED_CD;
+
+LEFT JOIN (MED_HOJE)
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_SIGACrimHomologadas;
+
+LET vEnxHoje = NoOfRows('MED_HOJE');
+DROP TABLE MED_HOJE;
+
+
+//-------------------------------------------------------------
+// Linhas de cada "Proc_Data ID" no vínculo 'Operações do Caso'
+// (lista única SIGACrim IPL + RE + Palas, como no 067 proposto)
+//-------------------------------------------------------------
+MED_OPER_CASO:
+NoConcatenate
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(IPL)) > 0 and Len(Trim(ID_OPERACAO)) > 0;
+
+Concatenate (MED_OPER_CASO)
+LOAD DISTINCT
+    MED_CASO,
+    MED_OPER
+WHERE Len(MED_CASO) > 0;
+LOAD
+    Trim(SubField(RE_SEQUESTRO, ':'))               AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_SIGACrimHomologadas
+WHERE Len(Trim(RE_SEQUESTRO)) > 0 and Len(Trim(ID_OPERACAO)) > 0;
+
+Concatenate (MED_OPER_CASO)
+LOAD DISTINCT
+    IPL                                             AS MED_CASO,
+    ID_OPERACAO                                     AS MED_OPER
+RESIDENT TEMP_Palas_Operacoes_Tratadas_2022_2023
+WHERE Len(Trim(IPL)) > 0 and Len(Trim(ID_OPERACAO)) > 0;
+
+MED_LINHAS:
+NoConcatenate
+LOAD MED_CD_ID, MED_CASO RESIDENT MED_CD;
+
+LEFT JOIN (MED_LINHAS)
+LOAD DISTINCT MED_CASO, MED_OPER RESIDENT MED_OPER_CASO;
+
+MED_LINHAS_ID:
+NoConcatenate
+LOAD
+    MED_CD_ID,
+    Count(MED_CD_ID)                                AS N_LINHAS
+RESIDENT MED_LINHAS
+GROUP BY MED_CD_ID;
+
+DROP TABLES MED_LINHAS, MED_OPER_CASO, MED_CD;
+
+
+//-------------------------------------------------------------
+// Campos de cada "Proc_Data ID"
+//-------------------------------------------------------------
+MED_FLAGS:
+NoConcatenate
+LOAD
+    MED_CD_ID,
+    MED_TIPO,
+    E_ALCANCE,
+    G_IPL_INST,
+    G_IPL_RELAT,
+    G_IPL_RESULT,
+    G_RE_INST,
+    G_RE_RELAT,
+    RangeMax(G_IPL_INST, G_IPL_RELAT, G_IPL_RESULT, G_RE_INST, G_RE_RELAT) AS G_ALGUM;
+LOAD
+    MED_CD_ID,
+    MaxString(MED_TIPO_LINHA)                       AS MED_TIPO,
+    Max(E_ALCANCE)                                  AS E_ALCANCE,
+    Max(G_IPL_INST)                                 AS G_IPL_INST,
+    Max(G_IPL_RELAT)                                AS G_IPL_RELAT,
+    Max(G_IPL_RESULT)                               AS G_IPL_RESULT,
+    Max(G_RE_INST)                                  AS G_RE_INST,
+    Max(G_RE_RELAT)                                 AS G_RE_RELAT
+GROUP BY MED_CD_ID;
+LOAD
+    "Proc_Data ID"                                  AS MED_CD_ID,
+    "Proc_Data Tipo"                                AS MED_TIPO_LINHA,
+    // Alcance do tra 055 (o mesmo do DIAG_MEDICAO_LINK_CASOS_DATA)
+    If(Len(Trim(IPL)) > 0
+        and (   "Proc_Data Tipo" = 'Prisão Flagrante'
+             or Alt("Proc_Data Indiciamento", 0) <> 0
+             or Len(Trim("Proc_Data Flagrante Instaurado ID")) > 0
+             or Len(Trim("Proc_Data TC Encerrado ID")) > 0 ), 1, 0)          AS E_ALCANCE,
+    // Campos contados pelas métricas do vínculo 'Operações do Caso'
+    If(Len(Trim("Proc_Data IPL Instaurado ID")) > 0, 1, 0)                 AS G_IPL_INST,
+    If(Len(Trim("Proc_Data IPL Relatado ID")) > 0, 1, 0)                   AS G_IPL_RELAT,
+    If(    Len(Trim("Proc_Data IPL Solucionado")) > 0
+        or Len(Trim("Proc_Data IPL Autoria Identificada")) > 0
+        or Len(Trim("Proc_Data IPL Não Crime")) > 0
+        or Len(Trim("Proc_Data IPL Não Solucionado")) > 0, 1, 0)           AS G_IPL_RESULT,
+    If(Len(Trim("Proc_Data RE Instaurado ID")) > 0, 1, 0)                  AS G_RE_INST,
+    If(Len(Trim("Proc_Data RE Relatado ID")) > 0, 1, 0)                    AS G_RE_RELAT
+RESIDENT TEMP_DIM_CASOS_DATA;
+
+LEFT JOIN (MED_FLAGS)
+LOAD MED_CD_ID, N_LINHAS RESIDENT MED_LINHAS_ID;
+
+DROP TABLE MED_LINHAS_ID;
+
+// Categoria de cada "Proc_Data ID"
+LEFT JOIN (MED_FLAGS)
+LOAD
+    MED_CD_ID,
+    If(E_ALCANCE = 1 and G_ALGUM = 1, 1,
+        If(E_ALCANCE = 1, 2,
+            If(G_ALGUM = 1, 3, 4)))                 AS MED_CAT
+RESIDENT MED_FLAGS;
+
+
+//-------------------------------------------------------------
+// Totais
+//-------------------------------------------------------------
+MED_TOT:
+NoConcatenate
+LOAD
+    Count(MED_CD_ID)                                AS T_IDS,
+    Sum(Alt(N_LINHAS, 0))                           AS T_LINHAS_ODC,
+    Sum(E_ALCANCE)                                  AS T_ALCANCE,
+    Sum(If(MED_CAT = 1, 1, 0))                      AS T_C1_IDS,
+    Sum(If(MED_CAT = 1, Alt(N_LINHAS, 0), 0))       AS T_C1_LIN,
+    Sum(If(MED_CAT = 2, 1, 0))                      AS T_C2_IDS,
+    Sum(If(MED_CAT = 2, Alt(N_LINHAS, 0), 0))       AS T_C2_LIN,
+    Sum(If(MED_CAT = 3, 1, 0))                      AS T_C3_IDS,
+    Sum(If(MED_CAT = 3, Alt(N_LINHAS, 0), 0))       AS T_C3_LIN,
+    Sum(If(MED_CAT = 4, 1, 0))                      AS T_C4_IDS,
+    Sum(If(MED_CAT = 4, Alt(N_LINHAS, 0), 0))       AS T_C4_LIN,
+    // Sobreposição: no alcance da 'Operação Atribuída' e com cada campo
+    Sum(If(E_ALCANCE = 1, G_IPL_INST, 0))           AS T_ALC_IPL_INST,
+    Sum(If(E_ALCANCE = 1, G_IPL_RELAT, 0))          AS T_ALC_IPL_RELAT,
+    Sum(If(E_ALCANCE = 1, G_IPL_RESULT, 0))         AS T_ALC_IPL_RESULT,
+    Sum(If(E_ALCANCE = 1, G_RE_INST, 0))            AS T_ALC_RE_INST,
+    Sum(If(E_ALCANCE = 1, G_RE_RELAT, 0))           AS T_ALC_RE_RELAT
+RESIDENT MED_FLAGS;
+
+LET vEnxIds         = Alt(Peek('T_IDS',            0, 'MED_TOT'), 0);
+LET vEnxLinhasOdc   = Alt(Peek('T_LINHAS_ODC',     0, 'MED_TOT'), 0);
+LET vEnxAlcance     = Alt(Peek('T_ALCANCE',        0, 'MED_TOT'), 0);
+LET vEnxC1Ids       = Alt(Peek('T_C1_IDS',         0, 'MED_TOT'), 0);
+LET vEnxC1Lin       = Alt(Peek('T_C1_LIN',         0, 'MED_TOT'), 0);
+LET vEnxC2Ids       = Alt(Peek('T_C2_IDS',         0, 'MED_TOT'), 0);
+LET vEnxC2Lin       = Alt(Peek('T_C2_LIN',         0, 'MED_TOT'), 0);
+LET vEnxC3Ids       = Alt(Peek('T_C3_IDS',         0, 'MED_TOT'), 0);
+LET vEnxC3Lin       = Alt(Peek('T_C3_LIN',         0, 'MED_TOT'), 0);
+LET vEnxC4Ids       = Alt(Peek('T_C4_IDS',         0, 'MED_TOT'), 0);
+LET vEnxC4Lin       = Alt(Peek('T_C4_LIN',         0, 'MED_TOT'), 0);
+LET vEnxAlcIplInst  = Alt(Peek('T_ALC_IPL_INST',   0, 'MED_TOT'), 0);
+LET vEnxAlcIplRelat = Alt(Peek('T_ALC_IPL_RELAT',  0, 'MED_TOT'), 0);
+LET vEnxAlcIplRes   = Alt(Peek('T_ALC_IPL_RESULT', 0, 'MED_TOT'), 0);
+LET vEnxAlcReInst   = Alt(Peek('T_ALC_RE_INST',    0, 'MED_TOT'), 0);
+LET vEnxAlcReRelat  = Alt(Peek('T_ALC_RE_RELAT',   0, 'MED_TOT'), 0);
+DROP TABLE MED_TOT;
+
+// Bloco Casos_Data da link table: proposta como está, cenário A e cenário A + B
+LET vEnxNovo        = $(vEnxLinhasOdc) + $(vEnxAlcance);
+LET vEnxNovoA       = $(vEnxNovo) - $(vEnxC2Lin);
+LET vEnxNovoAB      = $(vEnxNovoA) - $(vEnxC4Lin);
+LET vEnxCrescNovo   = Num(If($(vEnxHoje) > 0, ($(vEnxNovo)   - $(vEnxHoje)) / $(vEnxHoje)), '0,0%', ',', '.');
+LET vEnxCrescA      = Num(If($(vEnxHoje) > 0, ($(vEnxNovoA)  - $(vEnxHoje)) / $(vEnxHoje)), '0,0%', ',', '.');
+LET vEnxCrescAB     = Num(If($(vEnxHoje) > 0, ($(vEnxNovoAB) - $(vEnxHoje)) / $(vEnxHoje)), '0,0%', ',', '.');
+
+TRACE >>> ENXUGAR — Proc_Data ID distintos: $(vEnxIds) — linhas no vínculo Operações do Caso: $(vEnxLinhasOdc) — IDs no alcance da Operação Atribuída: $(vEnxAlcance);
+TRACE >>> ENXUGAR — categoria 1 (alcance com campo, fica nos dois): $(vEnxC1Ids) IDs, $(vEnxC1Lin) linhas no Operações do Caso;
+TRACE >>> ENXUGAR — categoria 2 (alcance sem campo, sai no cenário A): $(vEnxC2Ids) IDs, $(vEnxC2Lin) linhas no Operações do Caso;
+TRACE >>> ENXUGAR — categoria 3 (fora do alcance com campo, fica): $(vEnxC3Ids) IDs, $(vEnxC3Lin) linhas no Operações do Caso;
+TRACE >>> ENXUGAR — categoria 4 (fora do alcance sem campo, sai no cenário B e fica sem linha na link table): $(vEnxC4Ids) IDs, $(vEnxC4Lin) linhas no Operações do Caso;
+TRACE >>> ENXUGAR — alcance com IPL instaurado $(vEnxAlcIplInst) — IPL relatado $(vEnxAlcIplRelat) — resultado do IPL $(vEnxAlcIplRes) — RE instaurado $(vEnxAlcReInst) — RE relatado $(vEnxAlcReRelat);
+TRACE >>> ENXUGAR — bloco Casos_Data: HOJE $(vEnxHoje) — proposta $(vEnxNovo) ($(vEnxCrescNovo)) — cenário A $(vEnxNovoA) ($(vEnxCrescA)) — cenário A + B $(vEnxNovoAB) ($(vEnxCrescAB));
+
+
+//-------------------------------------------------------------
+// Arquivos
+//-------------------------------------------------------------
+MEDICAO_ENXUGAR_RESUMO:
+LOAD * INLINE [
+ORDEM|MEDIDA|VALOR
+1|HOJE - bloco Casos_Data (LEFT JOIN SIGACrim pelo IPL)|$(vEnxHoje)
+2|Proc_Data ID distintos|$(vEnxIds)
+3|Linhas no vínculo Operações do Caso|$(vEnxLinhasOdc)
+4|IDs no alcance da Operação Atribuída (= linhas desse vínculo)|$(vEnxAlcance)
+5|Cat. 1 - alcance com campo do Operações do Caso - IDs|$(vEnxC1Ids)
+6|Cat. 1 - linhas no Operações do Caso|$(vEnxC1Lin)
+7|Cat. 2 - alcance sem campo (sai no cenário A) - IDs|$(vEnxC2Ids)
+8|Cat. 2 - linhas no Operações do Caso|$(vEnxC2Lin)
+9|Cat. 3 - fora do alcance com campo - IDs|$(vEnxC3Ids)
+10|Cat. 3 - linhas no Operações do Caso|$(vEnxC3Lin)
+11|Cat. 4 - fora do alcance sem campo (sai no cenário B) - IDs|$(vEnxC4Ids)
+12|Cat. 4 - linhas no Operações do Caso|$(vEnxC4Lin)
+13|Alcance com IPL Instaurado ID|$(vEnxAlcIplInst)
+14|Alcance com IPL Relatado ID|$(vEnxAlcIplRelat)
+15|Alcance com resultado do IPL (Solucionado etc.)|$(vEnxAlcIplRes)
+16|Alcance com RE Instaurado ID|$(vEnxAlcReInst)
+17|Alcance com RE Relatado ID|$(vEnxAlcReRelat)
+18|Bloco Casos_Data - proposta como está|$(vEnxNovo)
+19|Bloco Casos_Data - cenário A|$(vEnxNovoA)
+20|Bloco Casos_Data - cenário A + B|$(vEnxNovoAB)
+] (delimiter is '|');
+
+CALL StoreCsv('MEDICAO_ENXUGAR_RESUMO', '$(vCaminhoTabelasTeste)');
+DROP TABLE MEDICAO_ENXUGAR_RESUMO;
+
+// Por categoria e "Proc_Data Tipo": mostra que tipos de linha saem em cada cenário
+MEDICAO_ENXUGAR_POR_TIPO:
+NoConcatenate
+LOAD
+    MED_CAT                                         AS CATEGORIA,
+    MED_TIPO                                        AS PROC_DATA_TIPO,
+    Count(MED_CD_ID)                                AS IDS,
+    Sum(Alt(N_LINHAS, 0))                           AS LINHAS_OPERACOES_DO_CASO
+RESIDENT MED_FLAGS
+GROUP BY MED_CAT, MED_TIPO;
+
+CALL StoreCsv('MEDICAO_ENXUGAR_POR_TIPO', '$(vCaminhoTabelasTeste)');
+DROP TABLE MEDICAO_ENXUGAR_POR_TIPO;
+
+
+//-------------------------------------------------------------
+// Campos do Casos_Data carregados no app e uso no 076
+//
+// Lista: campos do FATO_CASOS_DATA (app 032) e da dimensão do Casos_Data
+// (app 052). USADO_NO_076 foi levantado no código em 2026-12-16; nenhuma
+// outra métrica do app (07x) agrega campos do Casos_Data (071, 081 e 085 só
+// usam datas em títulos e GetSelectedCount; 023 só anula seleções de data).
+// Para cada campo, conta as linhas preenchidas (não nulas), as diferentes de
+// zero e as das categorias 2 e 4 (as que sairiam do 'Operações do Caso').
+// Campo que não existe na TEMP_DIM_CASOS_DATA (criado depois, no tra) sai com
+// EXISTE_NA_TEMP = 'Não' e sem contagem.
+//-------------------------------------------------------------
+MED_LISTA_CAMPOS:
+LOAD * INLINE [
+CAMPO|USADO_NO_076|USO
+Proc_Data Tipo|Sim|filtro de vPrisEmFlagr, vPrisEmFlagrInt e vPrisEmFlagrExt
+Proc_Data Prisão|Sim|soma em vPrisEmFlagr, vPrisEmFlagrInt e vPrisEmFlagrExt
+Proc_Data Indiciamento|Sim|soma em vIndiciam e vIndiciamEmAreaFront
+Proc_Data Flagrante Instaurado ID|Sim|contagem em vFlaInst, vFlaInstInt, vFlaInstExt e vTcoInst
+Proc_Data TC Encerrado ID|Sim|contagem em vTcoEnce
+Proc_Data IPL Instaurado ID|Sim|contagem em vIplInst e vIplInstInicProp
+Proc_Data IPL Relatado ID|Sim|contagem em vIplRelat, denominador dos vPerc e filtro de vDurMedIplRelat
+Proc_Data IPL Duração Dias|Sim|média em vDurMedIplRelat
+Proc_Data IPL Solucionado|Sim|contagem em vIplSoluc e vPercIplSoluc
+Proc_Data IPL Autoria Identificada|Sim|contagem em vIplComAutIdent e vPercIplComAutIdent
+Proc_Data IPL Não Crime|Sim|contagem em vIplNaoCrime e vPercIplNaoCrime
+Proc_Data IPL Não Solucionado|Sim|contagem em vIplNaoSoluc e vPercIplNaoSoluc
+Proc_Data RE Instaurado ID|Sim|contagem em vReRecAtivInst
+Proc_Data RE Relatado ID|Sim|contagem em vReRecAtivRelat e filtro de vDurMedReRecAtivRelat
+Proc_Data RE Duração Dias|Sim|média em vDurMedReRecAtivRelat
+Proc_Data Data|Sim|filtro de data das variantes PfEmNum (vConjProcDataDtMesAnoProcDataPfEmNumeros no 071)
+Proc_Data Data Ano|Sim|filtro de ano (vFAnoMinProcData e variantes de ano atual e anterior)
+Proc_Data Data Mês|Sim|só para anular a seleção em vFIplEmAndVazio
+Proc_Data Data Hora|Não|
+Proc_Data Data Mês (Num)|Não|
+Proc_Data Data Dia|Não|
+Proc_Data Data Ano-Mês|Não|
+Proc_Data Data Último Ano|Não|
+Proc_Data IPL Com Solução|Não|
+Proc_Data IPL Perícia|Não|usado no front-end (informado pelo desenvolvedor em 2026-12-16)
+Proc_Data IPL Laudo Conclusivo|Não|usado no front-end (informado pelo desenvolvedor em 2026-12-16)
+Proc_Data IPL Cooperação Jurídica Internacional|Não|
+Proc_Data IPL Cooperação Policial Internacional|Não|
+Proc_Data Migração Sinpro|Não|
+Proc_Data RDF Instaurado ID|Não|
+Proc_Data NCV Instaurado ID|Não|
+Proc_Data TC Instaurado ID|Não|
+Proc_Data CP Instaurado ID|Não|
+Proc_Data MP Instaurado ID|Não|
+Proc_Data IPL Relatado Teve Cota ID|Não|
+Proc_Data IPL Relatado Teve Indiciamento ID|Não|
+Proc_Data IPL Quantidade Presos|Não|
+Proc_Data IPL Quantidade Indiciados|Não|
+Proc_Data IPL Quantidade Presos Flagrante|Não|
+Proc_Data IPL Quantidade Mandado Prisão|Não|
+Proc_Data IPL Quantidade Mandado Busca|Não|
+Proc_Data IPL Valor a Apurar|Não|
+Proc_Data IPL Valor Apurado|Não|
+Proc_Data IPL Encerrado ID|Não|
+Proc_Data RE Encerrado ID|Não|
+Proc_Data TC Duração Dias|Não|
+Proc_Data TC Autores Fato|Não|
+Proc_Data CP Encerrado ID|Não|
+Proc_Data CP Duração Dias|Não|
+Proc_Data MP Encerrado ID|Não|
+Proc_Data MP Duração Dias|Não|
+Proc_Data RDF Encerrado ID|Não|
+Proc_Data RDF Duração Dias|Não|
+Proc_Data RDF Autores Fato|Não|
+Proc_Data NCV Encerrado ID|Não|
+Proc_Data NCV Duração Dias|Não|
+Proc_Data NCV Autores Fato|Não|
+Proc_Data Fiança Valor|Não|
+Proc_Data IPL Duração Dias (Arredondado)|Não|
+Proc_Data IPL Duração Meses|Não|
+Proc_Data TC Duração Meses|Não|
+Proc_Data CP Duração Meses|Não|
+Proc_Data MP Duração Meses|Não|
+Proc_Data RE Duração Meses|Não|
+Proc_Data NCV Duração Meses|Não|
+Proc_Data RDF Duração Meses|Não|
+] (delimiter is '|');
+
+// Monta as expressões só com os campos que existem na TEMP_DIM_CASOS_DATA
+SET vEnxExprLinha = ;
+SET vEnxExprSoma = ;
+LET vEnxNCampos = NoOfRows('MED_LISTA_CAMPOS');
+
+FOR i = 0 TO $(vEnxNCampos) - 1
+    LET vEnxCampo = Peek('CAMPO', $(i), 'MED_LISTA_CAMPOS');
+    IF FieldNumber('$(vEnxCampo)', 'TEMP_DIM_CASOS_DATA') > 0 THEN
+        SET vEnxExprLinha = $(vEnxExprLinha), If(Len(Trim([$(vEnxCampo)])) > 0, 1, 0) AS P_$(i), If(Len(Trim([$(vEnxCampo)])) > 0 and Not(IsNum([$(vEnxCampo)]) and [$(vEnxCampo)] = 0), 1, 0) AS Z_$(i);
+        SET vEnxExprSoma = $(vEnxExprSoma), Sum(P_$(i)) AS SP_$(i), Sum(Z_$(i)) AS SZ_$(i), Sum(If(MED_CAT = 2, P_$(i), 0)) AS S2_$(i), Sum(If(MED_CAT = 4, P_$(i), 0)) AS S4_$(i);
+    END IF
+NEXT i
+
+MED_CAMPOS_LINHA:
+NoConcatenate
+LOAD
+    "Proc_Data ID"                                  AS MED_CD_ID
+    $(vEnxExprLinha)
+RESIDENT TEMP_DIM_CASOS_DATA;
+
+LEFT JOIN (MED_CAMPOS_LINHA)
+LOAD MED_CD_ID, MED_CAT RESIDENT MED_FLAGS;
+
+MED_CAMPOS_SOMA:
+NoConcatenate
+LOAD
+    Count(MED_CD_ID)                                AS SN
+    $(vEnxExprSoma)
+RESIDENT MED_CAMPOS_LINHA;
+
+DROP TABLE MED_CAMPOS_LINHA;
+
+// Uma linha por campo
+FOR i = 0 TO $(vEnxNCampos) - 1
+    LET vEnxCampo  = Peek('CAMPO',        $(i), 'MED_LISTA_CAMPOS');
+    LET vEnxUsado  = Peek('USADO_NO_076', $(i), 'MED_LISTA_CAMPOS');
+    LET vEnxUso    = Peek('USO',          $(i), 'MED_LISTA_CAMPOS');
+    IF FieldNumber('$(vEnxCampo)', 'TEMP_DIM_CASOS_DATA') > 0 THEN
+        LET vEnxExiste = 'Sim';
+        LET vEnxP  = Alt(Peek('SP_$(i)', 0, 'MED_CAMPOS_SOMA'), 0);
+        LET vEnxZ  = Alt(Peek('SZ_$(i)', 0, 'MED_CAMPOS_SOMA'), 0);
+        LET vEnxS2 = Alt(Peek('S2_$(i)', 0, 'MED_CAMPOS_SOMA'), 0);
+        LET vEnxS4 = Alt(Peek('S4_$(i)', 0, 'MED_CAMPOS_SOMA'), 0);
+    ELSE
+        LET vEnxExiste = 'Não';
+        LET vEnxP  = '';
+        LET vEnxZ  = '';
+        LET vEnxS2 = '';
+        LET vEnxS4 = '';
+    END IF
+
+    MEDICAO_CAMPOS_CASOS_DATA:
+    LOAD
+        $(i) + 1                                    AS ORDEM,
+        '$(vEnxCampo)'                              AS CAMPO,
+        '$(vEnxUsado)'                              AS USADO_NO_076,
+        '$(vEnxUso)'                                AS USO,
+        '$(vEnxExiste)'                             AS EXISTE_NA_TEMP,
+        '$(vEnxP)'                                  AS LINHAS_PREENCHIDAS,
+        '$(vEnxZ)'                                  AS LINHAS_DIFERENTES_DE_ZERO,
+        '$(vEnxS2)'                                 AS PREENCHIDAS_NA_CAT_2,
+        '$(vEnxS4)'                                 AS PREENCHIDAS_NA_CAT_4
+    AutoGenerate 1;
+NEXT i
+
+LET vEnxTotLinhas = Alt(Peek('SN', 0, 'MED_CAMPOS_SOMA'), 0);
+DROP TABLES MED_CAMPOS_SOMA, MED_LISTA_CAMPOS;
+
+// Lista dos não usados no log
+MED_NAO_USADOS:
+NoConcatenate
+LOAD
+    Concat(CAMPO, ' | ', ORDEM)                     AS L_NAO_USADOS,
+    Count(CAMPO)                                    AS N_NAO_USADOS
+RESIDENT MEDICAO_CAMPOS_CASOS_DATA
+WHERE USADO_NO_076 = 'Não';
+
+LET vEnxNaoUsados  = Peek('L_NAO_USADOS', 0, 'MED_NAO_USADOS');
+LET vEnxNNaoUsados = Alt(Peek('N_NAO_USADOS', 0, 'MED_NAO_USADOS'), 0);
+DROP TABLE MED_NAO_USADOS;
+
+TRACE >>> ENXUGAR — campos do Casos_Data no app NÃO usados no 076 ($(vEnxNNaoUsados)): $(vEnxNaoUsados);
+TRACE >>> ENXUGAR — contagens por campo (em $(vEnxTotLinhas) linhas da TEMP_DIM_CASOS_DATA) no MEDICAO_ENXUGAR_CAMPOS.csv;
+
+RENAME TABLE MEDICAO_CAMPOS_CASOS_DATA TO MEDICAO_ENXUGAR_CAMPOS;
+CALL StoreCsv('MEDICAO_ENXUGAR_CAMPOS', '$(vCaminhoTabelasTeste)');
+DROP TABLE MEDICAO_ENXUGAR_CAMPOS;
+
+DROP TABLE MED_FLAGS;
+
+// Limpeza
+LET vEnxHoje = ;
+LET vEnxIds = ;
+LET vEnxLinhasOdc = ;
+LET vEnxAlcance = ;
+LET vEnxC1Ids = ;
+LET vEnxC1Lin = ;
+LET vEnxC2Ids = ;
+LET vEnxC2Lin = ;
+LET vEnxC3Ids = ;
+LET vEnxC3Lin = ;
+LET vEnxC4Ids = ;
+LET vEnxC4Lin = ;
+LET vEnxAlcIplInst = ;
+LET vEnxAlcIplRelat = ;
+LET vEnxAlcIplRes = ;
+LET vEnxAlcReInst = ;
+LET vEnxAlcReRelat = ;
+LET vEnxNovo = ;
+LET vEnxNovoA = ;
+LET vEnxNovoAB = ;
+LET vEnxCrescNovo = ;
+LET vEnxCrescA = ;
+LET vEnxCrescAB = ;
+LET vEnxExprLinha = ;
+LET vEnxExprSoma = ;
+LET vEnxNCampos = ;
+LET vEnxCampo = ;
+LET vEnxUsado = ;
+LET vEnxUso = ;
+LET vEnxExiste = ;
+LET vEnxP = ;
+LET vEnxZ = ;
+LET vEnxS2 = ;
+LET vEnxS4 = ;
+LET vEnxTotLinhas = ;
+LET vEnxNaoUsados = ;
+LET vEnxNNaoUsados = ;
+LET i = ;
+
+TRACE >>> ENXUGAR — fim;

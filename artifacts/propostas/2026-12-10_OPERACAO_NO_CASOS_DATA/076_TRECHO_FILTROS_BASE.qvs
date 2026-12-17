@@ -18,9 +18,13 @@
 // Vínculo das linhas do Casos_Data com operação (tra 055 e 067; decisão de 2026-12-14)
 //
 // Cada linha do Casos_Data tem na link table:
-//   'Operações do Caso'  — uma linha para cada operação do Caso (todas as linhas do Casos_Data);
+//   'Operações do Caso'  — uma linha para cada operação do Caso;
 //   'Operação Atribuída' — uma linha com UMA operação (só prisões em flagrante, indiciamentos,
 //                          flagrantes instaurados e TC encerrados).
+// Cenário A (2026-12-16, tra 067): as linhas da 'Operação Atribuída' sem campo contado pelas
+// métricas de 'Operações do Caso' ficam só na 'Operação Atribuída'. Hoje nenhuma linha está nos
+// dois vínculos. Métrica nova em 'Operações do Caso' com outro campo do Casos_Data: acrescentar
+// o campo à condição do passo 1 do tra 067.
 // Toda métrica do Casos_Data filtra UM dos vínculos:
 //   - uma operação: vPrisEmFlagr*, vIndiciam, vIndiciamEmAreaFront, vFlaInst*, vTcoInst, vTcoEnce
 //     (o fato, se ocorreu numa operação, ocorreu numa só; a soma por operação = total);

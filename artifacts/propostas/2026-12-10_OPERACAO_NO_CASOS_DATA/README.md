@@ -1,8 +1,11 @@
 # Proposta 2026-12-10 (revista em 2026-12-14) — Operação no Casos_Data: uma operação ou todas as do Caso, conforme o indicador
 
-> **Situação: proposta, ainda não aplicada em `qlik/` nem validada no reload.**
-> Revista em 2026-12-14 e 2026-12-15 com as respostas da área de negócio (seção "Respostas"). Não há pontos em aberto;
-> falta a **medição** do crescimento da link table (seção "Medição") e a validação no reload.
+> **Situação: ABANDONADA em 2026-12-16.** Os números não bateram. O desenvolvedor encerrou a estratégia de atribuir `ID_OPERACAO`
+> ao Casos_Data e voltou para a proposta `2026-12-09_EXPORTACAO_INDICADORES_MJ`. Os arquivos aplicados em `qlik/` (tra 022, 055 novo,
+> 067 e app 042 e 076) voltam ao estado anterior. Esta pasta fica só como histórico.
+>
+> Revista em 2026-12-14 e 2026-12-15 com as respostas da área de negócio (seção "Respostas"). Não há pontos em aberto.
+> Medição feita em 2026-12-16 (seção "Medição"); o **cenário A** foi aplicado ao 067 da proposta. Falta a validação no reload.
 
 ## Motivo
 
@@ -20,13 +23,21 @@ Os indicadores do Casos_Data (app 076, filtro `[Tipo do Fato] = {'Casos_Data'}`)
 | **Uma operação** | `vPrisEmFlagr`, `vPrisEmFlagrInt`, `vPrisEmFlagrExt`, `vIndiciam`, `vIndiciamEmAreaFront`, `vFlaInst`, `vFlaInstInt`, `vFlaInstExt`, `vTcoInst`, `vTcoEnce` | `Proc_Data Tipo = 'Prisão Flagrante'`; `Proc_Data Indiciamento <> 0`; `Proc_Data Flagrante Instaurado ID` preenchido; `Proc_Data TC Encerrado ID` preenchido | **Uma** por linha (tra 055). O fato, se ocorreu numa operação, ocorreu numa só. A soma por operação = total. |
 | **Todas as operações do Caso** | `vIplInst`, `vIplInstInicProp`, `vIplRelat`, `vIplSoluc`, `vIplComAutIdent`, `vIplNaoCrime`, `vIplNaoSoluc`, `vReRecAtivInst`, `vReRecAtivRelat`, durações e percentuais | todas | **Todas** as do Caso (LEFT JOIN do 067, mantido). Um IPL instaurado pode servir de base a várias operações; um relatório encerra várias; um RE pode ser usado em várias. |
 
-A mesma linha pode estar nos dois grupos (ex.: a instauração de um flagrante também é instauração de IPL). Por isso a link table
-leva os **dois vínculos**, separados pelo campo novo `[Vínculo da Operação]`:
+Em tese, a mesma linha poderia estar nos dois grupos. Por isso a link table leva os **dois vínculos**, separados pelo campo novo
+`[Vínculo da Operação]`:
 
-- `'Operações do Caso'`: todas as linhas do Casos_Data, uma por operação do Caso (como hoje, agora com o Palas e os RE).
+- `'Operações do Caso'`: as linhas do Casos_Data, uma por operação do Caso (como hoje, agora com o Palas e os RE), **menos** as
+  do grupo "uma operação" que não têm nenhum campo contado pelos indicadores de "todas as operações" (cenário A, abaixo).
 - `'Operação Atribuída'`: só as linhas do grupo "uma operação", uma por `Proc_Data ID`, com a operação do tra 055.
 
 Cada métrica do 076 filtra o seu vínculo. Sem seleção de operação, os totais não mudam.
+
+**Cenário A (2026-12-16).** Na medição, nenhuma linha do grupo "uma operação" tem campo contado pelos indicadores de "todas as
+operações" (`IPL Instaurado ID`, `IPL Relatado ID`, `IPL Solucionado`, `IPL Autoria Identificada`, `IPL Não Crime`,
+`IPL Não Solucionado`, `RE Instaurado ID`, `RE Relatado ID`). Por isso, no 067, essas linhas ficam **só** na `'Operação Atribuída'`:
+a cópia delas em `'Operações do Caso'` não entraria em nenhuma métrica. A condição é por campo, e não só pelo alcance: se um dia uma
+linha do alcance tiver um desses campos, ela volta a ficar nos dois vínculos. **Métrica nova** em `'Operações do Caso'` que conte
+outro campo do Casos_Data: acrescentar o campo à condição do passo 1 do 067.
 
 ### Operações consideradas
 
@@ -51,7 +62,8 @@ As do modelo (`FATO_OPERACOES`): SIGACrim (`TEMP_SIGACrimHomologadas`, todas as 
 | [052_ADICIONA_OPERACAO_INTERVALOS_AO_ITEM_APREENSAO.qvs](052_ADICIONA_OPERACAO_INTERVALOS_AO_ITEM_APREENSAO.qvs) | substitui `qlik/tra/05_ajustes_qvds_originais/052_...` | Chama a SUB. **Regra e resultado iguais.** Sem mudança na revisão. |
 | [055_ADICIONA_OPERACAO_AO_CASOS_DATA.qvs](055_ADICIONA_OPERACAO_AO_CASOS_DATA.qvs) | novo em `qlik/tra/05_ajustes_qvds_originais/`, depois do 054 | Acrescenta `ID_OPERACAO_CASOS_DATA` e `ORIGEM_ID_OPERACAO_CASOS_DATA` à `TEMP_DIM_CASOS_DATA`. **Revisto:** alcance com flagrantes instaurados e TC encerrados; pareamento em rodadas; instauração do flagrante herda a operação da prisão; `dt_prisao` só `DD/MM/AAAA`. |
 | [DIAG_MEDICAO_LINK_CASOS_DATA.qvs](DIAG_MEDICAO_LINK_CASOS_DATA.qvs) | aba **temporária** no tra **atual**, logo antes da 067 | Mede o crescimento do bloco Casos_Data **antes** de aplicar a proposta. Só lê; apaga o que cria. Ver "Medição". |
-| [067_FATO_CASOS_DATA_DIM_CASOS_DATA.qvs](067_FATO_CASOS_DATA_DIM_CASOS_DATA.qvs) | substitui `qlik/tra/06_fatos/067_...` | **Revisto:** o LEFT JOIN com todas as operações do Caso volta (vínculo `'Operações do Caso'`), numa lista única SIGACrim IPL + RE + Palas, que corrige o Palas; acrescenta o vínculo `'Operação Atribuída'`. `FATO_CASOS_DATA` ganha `Proc_Data Origem da Operação`. |
+| [DIAG_MEDICAO_ENXUGAR_OPERACOES_DO_CASO.qvs](DIAG_MEDICAO_ENXUGAR_OPERACOES_DO_CASO.qvs) | aba **temporária** no tra **atual**, logo antes da 067 | Mede quanto o `'Operações do Caso'` encolhe nos cenários A e B e lista os campos do Casos_Data no app e o uso deles no 076. Só lê; apaga o que cria. |
+| [067_FATO_CASOS_DATA_DIM_CASOS_DATA.qvs](067_FATO_CASOS_DATA_DIM_CASOS_DATA.qvs) | substitui `qlik/tra/06_fatos/067_...` | **Revisto:** o LEFT JOIN com todas as operações do Caso volta (vínculo `'Operações do Caso'`), numa lista única SIGACrim IPL + RE + Palas, que corrige o Palas; acrescenta o vínculo `'Operação Atribuída'`. `FATO_CASOS_DATA` ganha `Proc_Data Origem da Operação`. **2026-12-16:** cenário A (`WHERE` no passo 1). |
 | [042_TABELA_DE_LIGACAO.qvs](042_TABELA_DE_LIGACAO.qvs) | substitui `qlik/app/04_tabela_de_ligacao/042_...` | **Novo:** carrega `[Vínculo da Operação]`. |
 | [076_TRECHO_FILTROS_BASE.qvs](076_TRECHO_FILTROS_BASE.qvs) | trecho de `qlik/app/07_variaveis_de_metricas/076_...` | **Novo:** filtros base com o vínculo de cada grupo e os `CALL` de `vIndiciam` e `vTcoEnce` com o filtro novo `vFCasosDataOperAtribuida`. |
 
@@ -64,9 +76,10 @@ existe); o tra novo sem o 076 novo faz cada flagrante ou indiciamento contar nos
 
 ## Efeitos esperados
 
-**Link table:** o bloco `Casos_Data` **cresce** (antes, a revisão de 2026-12-10 o reduzia):
-- `'Operações do Caso'`: as linhas de hoje, mais as operações Palas e as dos RE (`RE_SEQUESTRO`) que hoje não entram;
-- `'Operação Atribuída'`: mais uma linha por `Proc_Data ID` do grupo "uma operação".
+**Link table:** o bloco `Casos_Data` fica praticamente do tamanho de hoje (+0,4% na medição de 2026-12-16):
+- `'Operações do Caso'`: as linhas de hoje, mais as operações Palas e as dos RE (`RE_SEQUESTRO`) que hoje não entram, menos as
+  linhas do grupo "uma operação" (cenário A);
+- `'Operação Atribuída'`: uma linha por `Proc_Data ID` do grupo "uma operação".
 
 O TRACE do 067 mostra as duas quantidades.
 
@@ -99,8 +112,27 @@ A decisão de 2026-10-23 sobre o join do 067 continua valendo para o vínculo `'
 
 ## Medição do crescimento da link table
 
-Não há número ainda: a medição precisa de um reload. O [DIAG_MEDICAO_LINK_CASOS_DATA.qvs](DIAG_MEDICAO_LINK_CASOS_DATA.qvs)
-mede **no tra atual, sem aplicar a proposta**:
+### Resultado (reload do tra atual, 2026-12-16)
+
+| Medida | Linhas |
+|---|---|
+| `Proc_Data ID` distintos no Casos_Data | 1.280.520 |
+| **HOJE** (LEFT JOIN SIGACrim pelo IPL; o Palas soma 0, confirmando o erro) | **1.293.664** (104.450 com operação) |
+| `'Operações do Caso'`: só IPL → + RE → + Palas | 1.293.664 → 1.294.296 → 1.305.619 |
+| `'Operação Atribuída'` | 245.737 (prisão 34.133; indiciamento 176.587; flagrante instaurado 34.700, todos em linha sem prisão; TC encerrado 317) |
+| Proposta sem o cenário A | 1.551.356 (+19,9%) |
+| Linhas da `'Operação Atribuída'` com campo de "todas as operações" (categoria 1) | **0** |
+| Linhas que saem de `'Operações do Caso'` no cenário A (categoria 2) | 252.208 |
+| **Proposta com o cenário A** | **1.299.148 (+0,4%)** |
+| Cenário B (tirar também as linhas sem campo de nenhuma métrica; **não adotado**) | 729.035 (−43,6%) |
+
+O cenário B deixaria 553.675 `Proc_Data ID` sem linha na link table: eles não responderiam a filtros de data, unidade e operação,
+e o desenvolvedor pretende usar outros campos do Casos_Data no futuro (perícia e laudo já são usados no front-end).
+
+### Como medir
+
+O [DIAG_MEDICAO_LINK_CASOS_DATA.qvs](DIAG_MEDICAO_LINK_CASOS_DATA.qvs) e o
+[DIAG_MEDICAO_ENXUGAR_OPERACOES_DO_CASO.qvs](DIAG_MEDICAO_ENXUGAR_OPERACOES_DO_CASO.qvs) medem **no tra atual, sem aplicar a proposta**:
 
 1. Criar uma aba temporária com o script, logo **antes** da aba 067 (usa as mesmas tabelas que o 067).
 2. Reload do tra. A aba só lê e apaga o que cria; o resto do tra não muda.
@@ -115,7 +147,8 @@ O que sai:
 | NOVO `'Operação Atribuída'`, total e por grupo | Linhas acrescentadas pelo vínculo de uma operação. |
 | NOVO total e crescimento (absoluto e %) | O número pedido. Para referência: o bloco tinha 1.202.265 linhas e a link table inteira 2.505.344 em 2026-10-23. |
 
-Depois da aplicação, o TRACE do 067 (`Operações do Caso ... — Operação Atribuída ...`) deve repetir os números do NOVO.
+Depois da aplicação, o TRACE do 067 (`Operações do Caso ... — Operação Atribuída ...`) deve repetir os números da proposta com o
+cenário A (cerca de 1.053.411 e 245.737 em 2026-12-16; a base muda um pouco a cada carga).
 
 ## Aplicação
 
@@ -137,12 +170,15 @@ No reload do tra:
 - [ ] `AUDITORIA_HERANCA_FLAGRANTE_INSTAURADO.csv`: conferir 10 instaurações (a prisão escolhida é a do mesmo flagrante?) e a
       distribuição de `DIF_DIAS` (o esperado é 0 ou 1 dia na grande maioria).
 - [ ] `TEMP_CD_RESULTADO.csv`: uma linha por `Proc_Data ID`; `AMBIGUO` = 0 (ou explicar).
-- [ ] TRACE do 067: `Operações do Caso` ≥ linhas `Casos_Data` de hoje (1.202.265 em 2026-10-23); `Operação Atribuída` = linhas no
-      alcance do TRACE do 055.
+- [ ] TRACE do 067: `Operações do Caso` ≈ 1.053.411 e `Operação Atribuída` = linhas no alcance do TRACE do 055 (≈ 245.737);
+      soma ≈ 1.299.148 (medição de 2026-12-16).
 
 No app:
 - [ ] Sem chave sintética; `[Vínculo da Operação]` aparece na link table.
 - [ ] Sem seleção: `vPrisEmFlagr`, `vIndiciam`, `vFlaInst`, `vTcoInst`, `vTcoEnce`, `vIplInst`, `vIplRelat`, `vReRecAtivInst` iguais aos de antes.
+- [ ] Cenário A: sem seleção, `vIplInst`, `vIplInstInicProp`, `vIplRelat`, `vIplSoluc`, `vIplComAutIdent`, `vIplNaoCrime`, `vIplNaoSoluc`,
+      `vReRecAtivInst`, `vReRecAtivRelat`, `vDurMedIplRelat`, `vDurMedReRecAtivRelat` e os `vPerc*` iguais aos de antes (as linhas que saíram
+      de `'Operações do Caso'` não têm campo contado por elas).
 - [ ] Tabela com `NOME_OPERACAO` e `vPrisEmFlagr` (e `vIndiciam`): a soma das linhas, incluindo a linha sem operação, = total.
 - [ ] Tabela com `NOME_OPERACAO` e `vIplInst`: os valores por operação iguais ou maiores que os de antes (a soma pode passar do total; é o esperado).
 - [ ] Uma operação do Palas com flagrante: passa a mostrar prisões.

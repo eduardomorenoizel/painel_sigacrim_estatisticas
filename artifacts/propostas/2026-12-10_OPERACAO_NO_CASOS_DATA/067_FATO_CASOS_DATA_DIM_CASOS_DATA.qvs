@@ -5,10 +5,12 @@
 // Mudanças:
 //   1. A link table passa a ter dois vínculos com operação para o Casos_Data,
 //      separados pelo campo novo [Vínculo da Operação]:
-//        'Operações do Caso'  — TODAS as linhas, com TODAS as operações do
-//            Caso (LEFT JOIN, como antes). Usado pelos indicadores que valem
+//        'Operações do Caso'  — as linhas com TODAS as operações do Caso
+//            (LEFT JOIN, como antes). Usado pelos indicadores que valem
 //            para várias operações ao mesmo tempo (IPL instaurados, relatados,
-//            solucionados, RE de recuperação de ativos etc.).
+//            solucionados, RE de recuperação de ativos etc.). Desde 2026-12-16
+//            (cenário A), sem as linhas da 'Operação Atribuída' que não têm
+//            campo contado por esses indicadores (ver o passo 1 abaixo).
 //        'Operação Atribuída' — só as linhas de prisão em flagrante,
 //            indiciamento, flagrante instaurado e TC encerrado, uma linha
 //            com UMA operação (ID_OPERACAO_CASOS_DATA, tra 055). Usado pelos
@@ -148,9 +150,21 @@ RESIDENT TEMP_DIM_CASOS_DATA;
 
 // === LINK TABLE DA FATO_CASOS_DATA DO DIM_CASOS_DATA === //
 
-// 1. Vínculo 'Operações do Caso': todas as linhas, com todas as operações do
-//    Caso. Ainda sem o campo [%OPERACOESKEY], para que o LEFT JOIN abaixo case
-//    só pelo %CASOSKEY.
+// 1. Vínculo 'Operações do Caso': as linhas com todas as operações do Caso.
+//    Ainda sem o campo [%OPERACOESKEY], para que o LEFT JOIN abaixo case só
+//    pelo %CASOSKEY.
+//    Cenário A (decisão de 2026-12-16): fica FORA deste vínculo a linha que
+//    está no alcance do 055 (ORIGEM_ID_OPERACAO_CASOS_DATA preenchida, inclusive
+//    'SEM_OPERACAO') E não tem nenhum campo contado pelas métricas deste
+//    vínculo no app 076 (IPL instaurado/relatado, resultado do IPL, RE
+//    instaurado/relatado). Ela continua na link table pelo vínculo 'Operação
+//    Atribuída'. Se um dia uma linha do alcance tiver um desses campos, ela
+//    volta a ficar nos dois vínculos.
+//    Métrica nova no vínculo 'Operações do Caso' com outro campo do Casos_Data:
+//    acrescentar o campo à condição abaixo.
+//    Medição de 2026-12-16: nenhuma linha do alcance tem esses campos; saem
+//    252.208 linhas, e o bloco Casos_Data fica com ~1.299.148 linhas (hoje
+//    1.293.664).
 TEMP_LINK_TABLE_APREENSOES_OPERACOES_CASOS_FATO_CASOS_DATA:
 LOAD Distinct
     AutoNumberHash128("IPL") AS [%CASOSKEY],
@@ -171,7 +185,16 @@ LOAD Distinct
 	'Casos_Data ePol' as "Fonte",
     'Casos_Data' AS "Tipo do Fato",
     'Operações do Caso' AS "Vínculo da Operação"
-RESIDENT TEMP_DIM_CASOS_DATA;
+RESIDENT TEMP_DIM_CASOS_DATA
+WHERE Len(ORIGEM_ID_OPERACAO_CASOS_DATA) = 0
+    or Len(Trim("Proc_Data IPL Instaurado ID")) > 0
+    or Len(Trim("Proc_Data IPL Relatado ID")) > 0
+    or Len(Trim("Proc_Data IPL Solucionado")) > 0
+    or Len(Trim("Proc_Data IPL Autoria Identificada")) > 0
+    or Len(Trim("Proc_Data IPL Não Crime")) > 0
+    or Len(Trim("Proc_Data IPL Não Solucionado")) > 0
+    or Len(Trim("Proc_Data RE Instaurado ID")) > 0
+    or Len(Trim("Proc_Data RE Relatado ID")) > 0;
 
 // Lista única Caso × operação: SIGACrim (IPL e cada RE) e Palas (IPL)
 TEMP_CD_OPERACOES_DO_CASO:
