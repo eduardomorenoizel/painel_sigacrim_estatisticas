@@ -8,6 +8,20 @@
 > apreensão, na link table e nos fatos antes de cada JOIN. No reload, as linhas `INDICADORES_MJ: DUPLICIDADE ...` mostram quantas
 > linhas repetidas saíram de cada tabela. Se algum número for maior que 0, a duplicidade estava ali.
 >
+> **2026-12-17: questionamentos do MJ** (data da Operação Miragem, linhas "repetidas", "Polícia Judiciária – Outros").
+> - **Colunas novas `IPL_ANONIMIZADO` e `ID_ITEM_ANONIMIZADO`**, no fim da tabela. Com elas, o MJ vê que linhas iguais são itens
+>   diferentes. Veja "Anonimização" abaixo.
+> - **Operações do Caso = IPL + cada RE de `RE_SEQUESTRO`** (SIGACrim), como no 052. Prisões em flagrante: a quantidade continua sendo
+>   `[Proc_Data Prisão]` do `FATO_CASOS_DATA`; muda só a escolha da operação, entre as operações do Caso pelo IPL **ou pelo RE**
+>   (antes, só as que o 067 ligava pelo IPL).
+> - **Drogas: uma linha por item** (antes, soma por operação, Caso, data e material). As somas não mudam.
+> - **Diagnóstico interno `DIAG_MJ_LINHAS_SEM_OPERACAO.csv`** (pasta `vCaminhoTransformadosV3`, do NGE; **não enviar ao MJ**: tem o Caso e o
+>   item em claro). Uma linha por prisão ou apreensão sem operação (descapitalização só pelo `Total_Descapitalização`). Colunas
+>   `[Caso tem operação]` (`IPL`, `RE`, `IPL e RE` ou `Não`) e `[Operações do Caso]` (ID, vínculo e data de deflagração).
+>   - `Não`: atividade fora de operação. É o que se responde ao MJ.
+>   - Os outros valores indicam linha que poderia ter operação: conferir o cadastro, ou a data (prisão/apreensão com operação no Caso fica sem
+>     operação no 0728 só se a operação não tiver data de deflagração).
+>
 > **2026-12-14 (superado em 2026-12-16):** as respostas da seção "Mudança de lógica" (fim deste arquivo) e as regras da área de negócio foram levadas para a
 > proposta [2026-12-10_OPERACAO_NO_CASOS_DATA](../2026-12-10_OPERACAO_NO_CASOS_DATA/README.md). Lá, prisões em flagrante e
 > indiciamentos recebem uma operação no tra (vínculo `'Operação Atribuída'` na link table). Depois que ela for validada, o bloco 3
@@ -50,7 +64,27 @@ Arquivos gravados pelo tra:
 
 `ID_OPERACAO; NOME_OPERACAO; Unidade do Caso; UF do Caso; grupo_indicador; indicador_produtividade; Município do Crime; UF do Crime;
 ano; mes; Data; QTD; UN_MEDIDA; FICCO; GISE; Ambiental Amazônia Legal; ABUSO_INFANTO_JUVENIL; Área de Atribuição; ID_linha;
-GestãoBens Item Arma Marca; GestãoBens Item Arma Modelo; GestãoBens Item Arma Calibre; GestãoBens Item Arma Série; GestãoBens Item Arma País`
+GestãoBens Item Arma Marca; GestãoBens Item Arma Modelo; GestãoBens Item Arma Calibre; GestãoBens Item Arma Série; GestãoBens Item Arma País;
+IPL_ANONIMIZADO; ID_ITEM_ANONIMIZADO`
+
+As duas últimas colunas são novas (2026-12-17) e ficam no fim para não deslocar as colunas que o Power BI do MJ já lê.
+
+## Anonimização (2026-12-17)
+
+| Coluna | Origem | Valor |
+|---|---|---|
+| `IPL_ANONIMIZADO` | Caso `AAAA.NNNNNNN` (IPL ou RE) da `DIM_CASOS` do tra, um por Caso, sem os NC | `C` + 16 letras/números |
+| `ID_ITEM_ANONIMIZADO` | `GestãoBens Item ID` (`DIM_APREENSOES`) | `I` + 16 letras/números; `-` em operações, prisões e apreensões SIGACrim 2024 (não têm item ePol) |
+
+- O código é um `Hash256` do valor junto com um **sal secreto**. O mesmo Caso ou item recebe sempre o mesmo código, de uma carga para
+  outra, e o MJ pode comparar versões. Sem o sal, não dá para voltar ao número: o formato do Caso tem poucas combinações, e um hash sem sal
+  seria quebrado testando todas.
+- **Antes do primeiro reload:** criar o arquivo `MJ_SAL_ANONIMIZACAO.txt` na pasta de `vCaminhoTransformadosV3`, com **uma linha de 16 ou mais
+  letras e números** (sem espaço nem símbolo; ex.: 32 caracteres aleatórios).
+  - Só o NGE pode ter acesso a esse arquivo.
+  - **Nunca** colocar no repositório nem na pasta do COP.
+  - Sem o arquivo, ou com sal inválido, o reload **para com erro** de propósito, para nunca gravar um código sem sal.
+  - Trocar o sal muda todos os códigos: só trocar se ele vazar, e avisar o MJ.
 
 ## Regras
 
@@ -109,7 +143,8 @@ Regras comuns (iguais às do app do colega):
 3. **Front-end** (página de **Relatório** "Indicadores MJ"): tabela simples com as dimensões `MJ ID da Linha` (pode ficar oculta;
    garante uma linha por linha do CSV), `MJ Grupo do Indicador`, `MJ Indicador`, `MJ Unidade de Medida`, `MJ Data`, `MJ Ano`, `MJ Mês`,
    `MJ ID da Operação`, `MJ Nome da Operação`, `MJ Unidade do Caso`, `MJ UF do Caso`, `MJ Município do Crime`, `MJ UF do Crime`,
-   `MJ Área de Atribuição`, `MJ FICCO`, `MJ GISE`, `MJ Ambiental Amazônia Legal`, `MJ Abuso Infantojuvenil` e os cinco `MJ Arma ...`.
+   `MJ Área de Atribuição`, `MJ FICCO`, `MJ GISE`, `MJ Ambiental Amazônia Legal`, `MJ Abuso Infantojuvenil`, os cinco `MJ Arma ...`,
+   `MJ IPL Anonimizado` e `MJ ID do Item Anonimizado`.
    Medida `=$(vMJQtd)`. Painel de filtros com `MJ Grupo do Indicador`, `MJ Indicador`, `MJ Ano`, `MJ Mês` e `MJ UF do Caso`.
    Os filtros das outras páginas **não** filtram esta tabela, porque ela é isolada.
 4. **App do colega:** depois da validação, o arquivo `qlik/planilha resultados operacionais para MJ EM NÚMEROS.qvs` sai do repositório (está na
@@ -118,8 +153,15 @@ Regras comuns (iguais às do app do colega):
 ## Validação (fazer no reload e me mandar os resultados)
 
 **tra**
-1. O reload termina sem erro? Cole os TRACE `INDICADORES_MJ: ...` (linhas por indicador, eventos de prisão com mais de uma operação,
-   `apreensões antes do fato = ... depois = ...`, que **devem ser iguais**, e total de linhas).
+1. O reload termina sem erro? Cole **todos** os TRACE `INDICADORES_MJ: ...`, em especial:
+   - linhas por indicador e total de linhas;
+   - `DUPLICIDADE ...`: quantas linhas repetidas saíram de cada tabela;
+   - `apreensões antes do fato = ... depois = ...`: **devem ser iguais**;
+   - `pares Caso x operação`;
+   - `prisões em flagrante = ... eventos, ... com operação`;
+   - `DIAGNÓSTICO sem operação = ... linhas, ... com operação no Caso`.
+1a. No CSV do MJ, `IPL_ANONIMIZADO` e `ID_ITEM_ANONIMIZADO` vêm preenchidos e nenhum valor tem `;`. Em `DIAG_MJ_LINHAS_SEM_OPERACAO.csv`,
+   abrir o item do GISE/MS de R$ 202.948.227,96 (04/11/2026) e ver o Caso e a coluna `[Caso tem operação]`.
 2. Os três arquivos foram gravados (`T3_INDICADORES_MJ.qvd` e, em `CORP_DICOR_COP`, `INDICADORES_MJ.qvd` e `INDICADORES_MJ.csv`)?
 3. Abra o CSV no Excel: separou por `;`, os acentos estão certos (`Polícia`, `Município`) e `QTD` tem vírgula decimal?
 

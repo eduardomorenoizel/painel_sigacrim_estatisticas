@@ -24,13 +24,34 @@ TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
       operação, por evento de prisão (Proc_Data ID) e por apreensão, tanto na
       link table quanto nos fatos ANTES de cada JOIN. Os TRACE "DUPLICIDADE ..."
       mostram quantas linhas repetidas saíram de cada tabela.
-    - Prisões em flagrante: uma operação por evento, escolhida aqui (regra do
-      052, bloco 3). A proposta 2026-12-10 (operação atribuída no tra) foi
-      abandonada em 2026-12-16; este script NÃO depende dela.
+    - (2026-12-17) Operações do Caso: o Caso da operação é o IPL e cada RE da
+      lista RE_SEQUESTRO (SIGACrim), como no tra 052. Usado para escolher a
+      operação das prisões em flagrante e no diagnóstico das linhas sem operação.
+    - Prisões em flagrante: quantidade = [Proc_Data Prisão] do FATO_CASOS_DATA
+      (Proc_Data Tipo = 'Prisão Flagrante'), uma linha por evento. A operação é
+      escolhida entre as operações do Caso (IPL + RE) pela regra do 052:
+      deflagração mais recente até a data da prisão; se a prisão é anterior a
+      todas, a primeira deflagração; empate: maior ID_OPERACAO.
+      A proposta 2026-12-10 (operação atribuída no tra) foi abandonada em
+      2026-12-16; este script NÃO depende dela.
+    - (2026-12-17) Colunas anonimizadas, por sigilo: IPL_ANONIMIZADO (Caso
+      AAAA.NNNNNNN da DIM_CASOS) e ID_ITEM_ANONIMIZADO (GestãoBens Item ID).
+      Código = Hash256 com um SAL SECRETO, lido de um arquivo fora do
+      repositório (vMJArquivoSal). O mesmo Caso/item recebe o mesmo código em
+      todas as cargas (o MJ pode comparar versões), mas não dá para voltar ao
+      número original sem o sal. Sem o arquivo do sal (ou sal inválido), a
+      carga PARA com erro: nunca grava hash sem sal.
+    - (2026-12-17) Drogas: uma linha por item (antes, soma por operação, Caso,
+      data e material). As somas não mudam; cada linha passa a ter o seu item.
+    - (2026-12-17) Diagnóstico INTERNO (não enviar ao MJ; tem o Caso e o item
+      em claro): DIAG_MJ_LINHAS_SEM_OPERACAO.csv em vCaminhoTransformadosV3,
+      com as linhas de prisões e apreensões sem operação e as operações que o
+      Caso tem (IPL e/ou RE), se tiver.
     - Grava (variáveis de caminho do tra 021):
         vCaminhoTransformadosV3 + INDICADORES_MJ.qvd  -> carregado pelo app (0321)
         vCaminhoCORPDICORCOP    + INDICADORES_MJ.qvd  -> exportação
         vCaminhoCORPDICORCOP    + INDICADORES_MJ.csv  -> exportação (delimitador ';')
+        vCaminhoTransformadosV3 + DIAG_MJ_LINHAS_SEM_OPERACAO.csv -> uso interno
     - Não faz parte do modelo: todas as tabelas são removidas da memória no fim.
 
     Blocos (grupo_indicador / indicador_produtividade / UN_MEDIDA):
@@ -43,7 +64,7 @@ TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
            Prisões              / Prisões em Flagrante           / Flagrantes
       3. Descapitalização (FATO_APREENSOES, por apreensão):
            Descapitalização     / Total_Descapitalização e LVL1 1 a 6 / R$
-      4. Drogas (categoria TNBIA 'Drogas'):
+      4. Drogas (categoria TNBIA 'Drogas'), por item:
            Drogas               / <GestãoBens Item Material>     / unidade ajustada
       5. Armas e munições (categoria TNBIA 'Armas, explosivos, munições...'):
            <Material Classe>    / <GestãoBens Item Material>     / unidade ajustada
@@ -71,7 +92,34 @@ SET vMJFormatoQtd = '#.##0,00####';
 
 SET vMJArquivoLinkTable = '$(vCaminhoTransformadosV3)LINK_TABLE_APREENSOES_OPERACOES_CASOS.qvd';
 
+// Sal da anonimização: arquivo texto FORA do repositório, numa pasta sem acesso
+// do MJ, com UMA linha de 16 ou mais letras e números (sem espaço, aspas ou
+// símbolos). NUNCA versionar esse arquivo. Trocar o sal muda todos os códigos.
+SET vMJArquivoSal = '$(vCaminhoTransformadosV3)MJ_SAL_ANONIMIZACAO.txt';
+SET vMJAlfaNum = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
 TRACE >>> INDICADORES_MJ: datas de $(vMJAnoInicial) até antes de $(vMJDataCorte) (número da data);
+
+//------------------------------------------------------------------------------
+// 0a. Sal da anonimização (a carga para se o sal faltar ou for inválido)
+//------------------------------------------------------------------------------
+TEMP_MJ_SAL:
+NoConcatenate
+LOAD @1 AS MJ_SAL
+FROM [$(vMJArquivoSal)]
+(txt, utf8, no labels, delimiter is '\t');
+
+LET vMJSal = Trim(Peek('MJ_SAL', 0, 'TEMP_MJ_SAL'));
+DROP TABLE TEMP_MJ_SAL;
+
+LET vMJSalValido = If(Len(vMJSal) >= 16 and Len(KeepChar(vMJSal, vMJAlfaNum)) = Len(vMJSal), 1, 0);
+
+IF $(vMJSalValido) = 0 THEN
+    TRACE >>> INDICADORES_MJ: ERRO - sal ausente ou inválido em $(vMJArquivoSal) (16 ou mais letras e números). Carga interrompida para não gravar código sem sal;
+    // Força erro de carga (arquivo inexistente de propósito)
+    TEMP_MJ_ERRO_SAL:
+    LOAD * FROM [$(vCaminhoTransformadosV3)ERRO_MJ_SAL_INVALIDO_VER_README_0728.qvd] (qvd);
+END IF
 
 //------------------------------------------------------------------------------
 // SUB MJAdicionaLinhas
@@ -79,9 +127,10 @@ TRACE >>> INDICADORES_MJ: datas de $(vMJAnoInicial) até antes de $(vMJDataCorte
 //   que tenha os campos MJ_OPERACAO_KEY, MJ_CASO_KEY, Data, MJ_UNIDADE, MJ_UF
 //   e MJ_AREA. Cria TEMP_MJ_LINHAS na primeira chamada.
 //   pCampoQtd: campo (entre colchetes, se tiver espaço) ou constante ('1').
+//   pCampoApreensao: chave da apreensão ('[%APREENSOESKEY]') ou 'Null()'.
 //   Linhas com quantidade zero ou nula não entram.
 //------------------------------------------------------------------------------
-SUB MJAdicionaLinhas(pOrigem, pGrupo, pIndicador, pCampoQtd, pUnidadeMedida)
+SUB MJAdicionaLinhas(pOrigem, pGrupo, pIndicador, pCampoQtd, pUnidadeMedida, pCampoApreensao)
 
     LET vMJLinhasAntes = Alt(NoOfRows('TEMP_MJ_LINHAS'), 0);
     LET vMJInicio = If(IsNull(TableNumber('TEMP_MJ_LINHAS')),
@@ -92,13 +141,14 @@ SUB MJAdicionaLinhas(pOrigem, pGrupo, pIndicador, pCampoQtd, pUnidadeMedida)
     LOAD
         MJ_OPERACAO_KEY,
         MJ_CASO_KEY,
+        $(pCampoApreensao) AS MJ_APREENSAO_KEY,
         Data,
         MJ_UNIDADE,
         MJ_UF,
         MJ_AREA,
         '$(pGrupo)' AS grupo_indicador,
         '$(pIndicador)' AS indicador_produtividade,
-        $(pCampoQtd) AS QTD,
+        $(pCampoQtd) AS MJ_QTD,
         '$(pUnidadeMedida)' AS UN_MEDIDA
     RESIDENT $(pOrigem)
     WHERE $(pCampoQtd) <> 0;
@@ -205,7 +255,16 @@ WHERE Len(Trim([Área de Atribuição da Operação])) > 0;
 
 DROP TABLE TEMP_MJ_DIM_OPERACOES;
 
-// 1b. Casos: [%CASOSKEY] -> município e UF do crime (DIM_CASOS tem um IPL por linha)
+// 1b. Casos: [%CASOSKEY] -> Caso (AAAA.NNNNNNN), município e UF do crime.
+//     DIM_CASOS do tra: um Caso por linha (sem os NC, ext 051).
+MAP_MJ_CASO:
+MAPPING LOAD
+    [%CASOSKEY],
+    Trim(Caso)
+FROM [$(vCaminhoTransformadosV3)DIM_CASOS.qvd]
+(qvd)
+WHERE Len(Trim(Caso)) > 0;
+
 MAP_MJ_MUNICIPIO_CRIME:
 MAPPING LOAD
     [%CASOSKEY],
@@ -238,7 +297,16 @@ MAPPING LOAD [%SUBCLASSESKEY], [GestãoBens Item Material Categoria]
 FROM [$(vCaminhoTransformadosV3)DIM_TNBIA.qvd]
 (qvd);
 
-// 1d. Atributos das armas: [%APREENSOESKEY] -> marca, modelo, calibre, série, país
+// 1d. Apreensões: [%APREENSOESKEY] -> GestãoBens Item ID (itens ePol/CGPRE) e
+//     atributos das armas (marca, modelo, calibre, série, país)
+MAP_MJ_ITEM_ID:
+MAPPING LOAD
+    [%APREENSOESKEY],
+    Trim([GestãoBens Item ID])
+FROM [$(vCaminhoTransformadosV3)DIM_APREENSOES.qvd]
+(qvd)
+WHERE Len(Trim([GestãoBens Item ID])) > 0;
+
 TEMP_MJ_ARMAS_ATRIBUTOS:
 NoConcatenate
 LOAD
@@ -269,11 +337,54 @@ MAPPING LOAD [%APREENSOESKEY], MJ_ARMA_PAIS RESIDENT TEMP_MJ_ARMAS_ATRIBUTOS WHE
 
 DROP TABLE TEMP_MJ_ARMAS_ATRIBUTOS;
 
+// 1e. Operações de cada Caso (2026-12-17). O Caso da operação é o IPL e cada
+//     RE da lista RE_SEQUESTRO (separador ':'), como no tra 052. A chave do RE
+//     é AutoNumberHash128 do Caso, igual ao %CASOSKEY (mesma carga do tra).
+//     Só SIGACrim (o Palas é de 2022-2023, fora do período).
+TEMP_MJ_CASO_OPERACOES:
+NoConcatenate
+LOAD DISTINCT
+    [%CASOSKEY] AS MJ_CASO_KEY,
+    [%OPERACOESKEY] AS MJ_OPERACAO_CANDIDATA_KEY,
+    'IPL' AS MJ_VINCULO
+FROM [$(vMJArquivoLinkTable)]
+(qvd)
+WHERE [Tipo do Fato] = 'Operações'
+    AND [Fonte] = 'Operações SIGACrim'
+    AND Len([%CASOSKEY]) > 0
+    AND Len([%OPERACOESKEY]) > 0;
+
+CONCATENATE (TEMP_MJ_CASO_OPERACOES)
+LOAD DISTINCT
+    AutoNumberHash128(Trim(RE_SEQUESTRO)) AS MJ_CASO_KEY,
+    [%OPERACOESKEY] AS MJ_OPERACAO_CANDIDATA_KEY,
+    'RE' AS MJ_VINCULO
+FROM [$(vCaminhoTransformadosV3)DIM_RE_SEQUESTRO.qvd]
+(qvd)
+WHERE Len(Trim(RE_SEQUESTRO)) > 0;
+
+// Uma linha por Caso e operação (se for IPL e RE ao mesmo tempo, fica 'IPL e RE')
+TEMP_MJ_CASO_OPERACOES_UNICAS:
+NoConcatenate
+LOAD
+    MJ_CASO_KEY,
+    MJ_OPERACAO_CANDIDATA_KEY,
+    Concat(DISTINCT MJ_VINCULO, ' e ') AS MJ_VINCULO
+RESIDENT TEMP_MJ_CASO_OPERACOES
+GROUP BY MJ_CASO_KEY, MJ_OPERACAO_CANDIDATA_KEY;
+
+DROP TABLE TEMP_MJ_CASO_OPERACOES;
+RENAME TABLE TEMP_MJ_CASO_OPERACOES_UNICAS TO TEMP_MJ_CASO_OPERACOES;
+
+LET vMJCasoOperacoesLinhas = NoOfRows('TEMP_MJ_CASO_OPERACOES');
+TRACE >>> INDICADORES_MJ: pares Caso x operação (IPL e RE) = $(vMJCasoOperacoesLinhas);
+
 //------------------------------------------------------------------------------
 // 2. Operações SIGACrim homologadas (data de deflagração)
 //------------------------------------------------------------------------------
 // A link table tem várias linhas por operação (LEFT JOIN com itens ePol no
-// 064). O DISTINCT sem as chaves de apreensão deixa uma linha por operação.
+// 064). O DISTINCT sem as chaves de apreensão reduz; a MJDeduplica garante
+// uma linha por operação.
 TEMP_MJ_LINK_OPERACOES:
 NoConcatenate
 LOAD DISTINCT
@@ -290,8 +401,6 @@ WHERE [Tipo do Fato] = 'Operações'
     AND Year(Data) >= $(vMJAnoInicial)
     AND Data < $(vMJDataCorte);
 
-// Uma linha por operação (o DISTINCT não basta se a operação tiver mais de um
-// IPL ou unidade do caso diferente na link table)
 CALL MJDeduplica('TEMP_MJ_LINK_OPERACOES', '[%OPERACOESKEY]');
 
 // Fato com uma linha por operação ANTES do JOIN: se o FATO_OPERACOES tiver duas
@@ -337,28 +446,28 @@ WHERE ApplyMap('MAP_MJ_ETAPA_OPERACAO', [%OPERACOESKEY], 'Sem etapa') = 'Homolog
 
 DROP TABLE TEMP_MJ_LINK_OPERACOES;
 
-CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Quantidade operações', 'Operações deflagradas', '1', 'un');
-CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Prisões', 'Prisões Preventivas Cumpridas', 'QTD_CUMPRIDA_PRISAO_PREVENTIVA', 'Mandados');
-CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Prisões', 'Prisões Temporárias Cumpridas', 'QTD_CUMPRIDA_PRISAO_TEMPORARIA', 'Mandados');
-CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Buscas', 'MBAs Cumpridos', 'QTD_CUMPRIDA_BUSCA_DOMICILIAR', 'Mandados');
+CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Quantidade operações', 'Operações deflagradas', '1', 'un', 'Null()');
+CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Prisões', 'Prisões Preventivas Cumpridas', 'QTD_CUMPRIDA_PRISAO_PREVENTIVA', 'Mandados', 'Null()');
+CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Prisões', 'Prisões Temporárias Cumpridas', 'QTD_CUMPRIDA_PRISAO_TEMPORARIA', 'Mandados', 'Null()');
+CALL MJAdicionaLinhas('TEMP_MJ_OPERACOES', 'Buscas', 'MBAs Cumpridos', 'QTD_CUMPRIDA_BUSCA_DOMICILIAR', 'Mandados', 'Null()');
 
 DROP TABLE TEMP_MJ_OPERACOES;
 
 //------------------------------------------------------------------------------
 // 3. Prisões em flagrante (Casos_Data)
 //------------------------------------------------------------------------------
-// As linhas de Casos_Data da link table recebem as operações do Caso (LEFT JOIN
-// no 067). Um Caso com várias operações repete o evento: aqui fica UMA linha
-// por evento (Proc_Data ID) e UMA operação, pela regra do tra 052:
+// Quantidade: [Proc_Data Prisão] do FATO_CASOS_DATA, uma linha por evento
+// (Proc_Data ID). A link table só entra para a data, o Caso e a unidade.
+// Operação: escolhida entre as operações do Caso (IPL + RE, bloco 1e), pela
+// regra do tra 052:
 //   - a operação de deflagração mais recente até a data da prisão;
 //   - se a prisão é anterior a todas, a primeira operação deflagrada;
-//   - empate na data: a de maior chave (desempate só para não gerar nulo).
-TEMP_MJ_LINK_CASOS_DATA:
+//   - empate na data: a de maior ID_OPERACAO.
+TEMP_MJ_PRISOES:
 NoConcatenate
 LOAD DISTINCT
     [%CASOSDATAKEY],
     [%CASOSKEY] AS MJ_CASO_KEY,
-    [%OPERACOESKEY] AS MJ_OPERACAO_CANDIDATA_KEY,
     Data,
     [Unidade Sigla do Caso] AS MJ_UNIDADE,
     [Unidade UF do Caso] AS MJ_UF,
@@ -369,30 +478,60 @@ WHERE [Tipo do Fato] = 'Casos_Data'
     AND Year(Data) >= $(vMJAnoInicial)
     AND Data < $(vMJDataCorte);
 
-INNER JOIN (TEMP_MJ_LINK_CASOS_DATA)
+// Uma linha por evento (a link table repete o evento em cada operação do Caso)
+CALL MJDeduplica('TEMP_MJ_PRISOES', '[%CASOSDATAKEY]');
+
+TEMP_MJ_FATO_PRISOES:
+NoConcatenate
 LOAD
     [%CASOSDATAKEY],
     [Proc_Data Prisão] AS MJ_QTD_PRISOES
 FROM [$(vCaminhoTransformadosV3)FATO_CASOS_DATA.qvd]
 (qvd)
-WHERE [Proc_Data Tipo] = 'Prisão Flagrante'
+WHERE Exists([%CASOSDATAKEY])
+    AND [Proc_Data Tipo] = 'Prisão Flagrante'
     AND [Proc_Data Prisão] > 0;
 
+CALL MJDeduplica('TEMP_MJ_FATO_PRISOES', '[%CASOSDATAKEY]');
+
+INNER JOIN (TEMP_MJ_PRISOES)
+LOAD * RESIDENT TEMP_MJ_FATO_PRISOES;
+
+DROP TABLE TEMP_MJ_FATO_PRISOES;
+
+// Candidatas: todas as operações do Caso do evento (IPL e RE)
 TEMP_MJ_CANDIDATAS_PRISAO:
 NoConcatenate
 LOAD
     [%CASOSDATAKEY],
-    MJ_OPERACAO_CANDIDATA_KEY,
-    Data AS MJ_DATA_PRISAO,
-    MJ_DATA_DEFLAGRACAO,
-    MJ_DATA_DEFLAGRACAO + MJ_OPERACAO_CANDIDATA_KEY / 10000000 AS MJ_PESO_OPERACAO;
+    MJ_CASO_KEY,
+    Data AS MJ_DATA_PRISAO
+RESIDENT TEMP_MJ_PRISOES;
+
+INNER JOIN (TEMP_MJ_CANDIDATAS_PRISAO)
+LOAD
+    MJ_CASO_KEY,
+    MJ_OPERACAO_CANDIDATA_KEY
+RESIDENT TEMP_MJ_CASO_OPERACOES;
+
+TEMP_MJ_CANDIDATAS_PESO:
+NoConcatenate
 LOAD
     [%CASOSDATAKEY],
     MJ_OPERACAO_CANDIDATA_KEY,
-    Data,
+    MJ_DATA_PRISAO,
+    MJ_DATA_DEFLAGRACAO,
+    MJ_DATA_DEFLAGRACAO
+        + Alt(Num(ApplyMap('MAP_MJ_ID_OPERACAO', MJ_OPERACAO_CANDIDATA_KEY, 0)), 0) / 10000000 AS MJ_PESO_OPERACAO
+WHERE Len(MJ_DATA_DEFLAGRACAO) > 0;
+LOAD
+    [%CASOSDATAKEY],
+    MJ_OPERACAO_CANDIDATA_KEY,
+    MJ_DATA_PRISAO,
     ApplyMap('MAP_MJ_DATA_DEFLAGRACAO', MJ_OPERACAO_CANDIDATA_KEY, Null()) AS MJ_DATA_DEFLAGRACAO
-RESIDENT TEMP_MJ_LINK_CASOS_DATA
-WHERE Len(MJ_OPERACAO_CANDIDATA_KEY) > 0;
+RESIDENT TEMP_MJ_CANDIDATAS_PRISAO;
+
+DROP TABLE TEMP_MJ_CANDIDATAS_PRISAO;
 
 TEMP_MJ_OPERACAO_DA_PRISAO:
 NoConcatenate
@@ -402,40 +541,26 @@ LOAD
         FirstSortedValue(MJ_OPERACAO_CANDIDATA_KEY,
             -If(MJ_DATA_DEFLAGRACAO <= MJ_DATA_PRISAO, MJ_PESO_OPERACAO)),
         FirstSortedValue(MJ_OPERACAO_CANDIDATA_KEY, MJ_PESO_OPERACAO)
-    ) AS MJ_OPERACAO_KEY
-RESIDENT TEMP_MJ_CANDIDATAS_PRISAO
+    ) AS MJ_OPERACAO_KEY,
+    Count(DISTINCT MJ_OPERACAO_CANDIDATA_KEY) AS MJ_QTD_OPERACOES
+RESIDENT TEMP_MJ_CANDIDATAS_PESO
 GROUP BY [%CASOSDATAKEY];
 
-// Diagnóstico: eventos de prisão em Caso com mais de uma operação (antes, na
-// página do app, esses eventos apareciam uma vez para cada operação)
+DROP TABLE TEMP_MJ_CANDIDATAS_PESO;
+
+// Diagnóstico: eventos de prisão em Caso com mais de uma operação (na página
+// do app, esses eventos apareciam uma vez para cada operação)
 TEMP_MJ_DIAG_PRISOES:
 NoConcatenate
 LOAD
-    Sum(If(MJ_QTD_OPERACOES > 1, 1, 0)) AS MJ_EVENTOS_COM_VARIAS_OPERACOES;
-LOAD
-    [%CASOSDATAKEY],
-    Count(DISTINCT MJ_OPERACAO_CANDIDATA_KEY) AS MJ_QTD_OPERACOES
-RESIDENT TEMP_MJ_CANDIDATAS_PRISAO
-GROUP BY [%CASOSDATAKEY];
+    Sum(If(MJ_QTD_OPERACOES > 1, 1, 0)) AS MJ_EVENTOS_COM_VARIAS_OPERACOES,
+    Count([%CASOSDATAKEY]) AS MJ_EVENTOS_COM_OPERACAO
+RESIDENT TEMP_MJ_OPERACAO_DA_PRISAO;
 LET vMJPrisoesComMaisDeUmaOperacao = Alt(Peek('MJ_EVENTOS_COM_VARIAS_OPERACOES', 0, 'TEMP_MJ_DIAG_PRISOES'), 0);
-TRACE >>> INDICADORES_MJ: prisões em flagrante em Caso com mais de uma operação = $(vMJPrisoesComMaisDeUmaOperacao) eventos;
-DROP TABLES TEMP_MJ_DIAG_PRISOES, TEMP_MJ_CANDIDATAS_PRISAO;
-
-TEMP_MJ_PRISOES:
-NoConcatenate
-LOAD DISTINCT
-    [%CASOSDATAKEY],
-    MJ_CASO_KEY,
-    Data,
-    MJ_UNIDADE,
-    MJ_UF,
-    MJ_AREA,
-    MJ_QTD_PRISOES
-RESIDENT TEMP_MJ_LINK_CASOS_DATA;
-
-// Uma linha por evento de prisão (Proc_Data ID), mesmo que o evento venha
-// repetido na link table ou no FATO_CASOS_DATA
-CALL MJDeduplica('TEMP_MJ_PRISOES', '[%CASOSDATAKEY]');
+LET vMJPrisoesComOperacao = Alt(Peek('MJ_EVENTOS_COM_OPERACAO', 0, 'TEMP_MJ_DIAG_PRISOES'), 0);
+LET vMJPrisoesEventos = NoOfRows('TEMP_MJ_PRISOES');
+TRACE >>> INDICADORES_MJ: prisões em flagrante = $(vMJPrisoesEventos) eventos, $(vMJPrisoesComOperacao) com operação (IPL ou RE), $(vMJPrisoesComMaisDeUmaOperacao) em Caso com mais de uma operação;
+DROP TABLE TEMP_MJ_DIAG_PRISOES;
 
 LEFT JOIN (TEMP_MJ_PRISOES)
 LOAD
@@ -443,9 +568,9 @@ LOAD
     MJ_OPERACAO_KEY
 RESIDENT TEMP_MJ_OPERACAO_DA_PRISAO;
 
-DROP TABLES TEMP_MJ_LINK_CASOS_DATA, TEMP_MJ_OPERACAO_DA_PRISAO;
+DROP TABLE TEMP_MJ_OPERACAO_DA_PRISAO;
 
-CALL MJAdicionaLinhas('TEMP_MJ_PRISOES', 'Prisões', 'Prisões em Flagrante', 'MJ_QTD_PRISOES', 'Flagrantes');
+CALL MJAdicionaLinhas('TEMP_MJ_PRISOES', 'Prisões', 'Prisões em Flagrante', 'MJ_QTD_PRISOES', 'Flagrantes', 'Null()');
 
 DROP TABLE TEMP_MJ_PRISOES;
 
@@ -453,7 +578,9 @@ DROP TABLE TEMP_MJ_PRISOES;
 // 4. Apreensões: descapitalização, drogas, armas e munições
 //------------------------------------------------------------------------------
 // Uma linha por apreensão (%APREENSOESKEY): item ePol (061), operação
-// SIGACrim 2024 (062) ou operação Palas (063, fora do período).
+// SIGACrim 2024 (062) ou operação Palas (063, fora do período). A operação do
+// item vem da link table (tra 051/052/053: evento; senão, intervalo de
+// deflagrações do Caso, por IPL e RE).
 TEMP_MJ_APREENSOES:
 NoConcatenate
 LOAD DISTINCT
@@ -509,44 +636,33 @@ LET vMJApreensoesDepoisDoFato = NoOfRows('TEMP_MJ_APREENSOES');
 TRACE >>> INDICADORES_MJ: apreensões antes do fato = $(vMJApreensoesAntesDoFato), depois = $(vMJApreensoesDepoisDoFato) (devem ser iguais);
 
 // 4a. Descapitalização (uma linha por apreensão e por valor diferente de zero)
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Total_Descapitalização', '[Valor Total Descapitalização]', 'R$');
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Bens Imóveis Apreendidos/Sequestrados', '[1 Valor Bens Imóveis Apreendidos/Sequestrados LVL1]', 'R$');
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Bens Móveis e Semoventes Apreendidos/Sequestrados', '[2 Valor Bens Móveis e Semoventes Apreendidos/Sequestrados LVL1]', 'R$');
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Criptoativos apreendidos/sequestrados', '[3 Valor Criptoativos apreendidos/sequestrados LVL1]', 'R$');
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Títulos  Valores Mobiliários e Direitos Apreendidos/Sequestrados', '[4 Valor Títulos  Valores Mobiliários e Direitos Apreendidos/Sequestrados LVL1]', 'R$');
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Valores Monetários Apreendidos/Sequestrados', '[5 Valores Monetários Apreendidos/Sequestrados LVL1]', 'R$');
-CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Itens de Descapitalização Destruídos no Local', '[6 Valor Itens de Descapitalização Destruídos no Local LVL1]', 'R$');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Total_Descapitalização', '[Valor Total Descapitalização]', 'R$', '[%APREENSOESKEY]');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Bens Imóveis Apreendidos/Sequestrados', '[1 Valor Bens Imóveis Apreendidos/Sequestrados LVL1]', 'R$', '[%APREENSOESKEY]');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Bens Móveis e Semoventes Apreendidos/Sequestrados', '[2 Valor Bens Móveis e Semoventes Apreendidos/Sequestrados LVL1]', 'R$', '[%APREENSOESKEY]');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Criptoativos apreendidos/sequestrados', '[3 Valor Criptoativos apreendidos/sequestrados LVL1]', 'R$', '[%APREENSOESKEY]');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Títulos  Valores Mobiliários e Direitos Apreendidos/Sequestrados', '[4 Valor Títulos  Valores Mobiliários e Direitos Apreendidos/Sequestrados LVL1]', 'R$', '[%APREENSOESKEY]');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Valores Monetários Apreendidos/Sequestrados', '[5 Valores Monetários Apreendidos/Sequestrados LVL1]', 'R$', '[%APREENSOESKEY]');
+CALL MJAdicionaLinhas('TEMP_MJ_APREENSOES', 'Descapitalização', 'Itens de Descapitalização Destruídos no Local', '[6 Valor Itens de Descapitalização Destruídos no Local LVL1]', 'R$', '[%APREENSOESKEY]');
 
-// 4b. Drogas: soma por operação, Caso, data, unidade, material e unidade de
-//     medida (mesmo agrupamento da página de drogas do app)
+// 4b. Drogas: uma linha por item (2026-12-17; as somas não mudam)
 LET vMJLinhasAntes = NoOfRows('TEMP_MJ_LINHAS');
 
 CONCATENATE (TEMP_MJ_LINHAS)
 LOAD
-    *,
-    'Drogas' AS grupo_indicador
-WHERE QTD <> 0;
-LOAD
     MJ_OPERACAO_KEY,
     MJ_CASO_KEY,
+    [%APREENSOESKEY] AS MJ_APREENSAO_KEY,
     Data,
     MJ_UNIDADE,
     MJ_UF,
     MJ_AREA,
+    'Drogas' AS grupo_indicador,
     [GestãoBens Item Material] AS indicador_produtividade,
-    Sum([GestãoBens Item Quantidade Apreendida Ajustada]) AS QTD,
+    [GestãoBens Item Quantidade Apreendida Ajustada] AS MJ_QTD,
     [GestãoBens Item Unidade Material Ajustada] AS UN_MEDIDA
 RESIDENT TEMP_MJ_APREENSOES
 WHERE [GestãoBens Item Material Categoria] = '$(vMJCategoriaDrogas)'
-GROUP BY
-    MJ_OPERACAO_KEY,
-    MJ_CASO_KEY,
-    Data,
-    MJ_UNIDADE,
-    MJ_UF,
-    MJ_AREA,
-    [GestãoBens Item Material],
-    [GestãoBens Item Unidade Material Ajustada];
+    AND [GestãoBens Item Quantidade Apreendida Ajustada] <> 0;
 
 LET vMJLinhasAdicionadas = NoOfRows('TEMP_MJ_LINHAS') - vMJLinhasAntes;
 TRACE >>> INDICADORES_MJ: Drogas = $(vMJLinhasAdicionadas) linhas;
@@ -558,13 +674,14 @@ CONCATENATE (TEMP_MJ_LINHAS)
 LOAD
     MJ_OPERACAO_KEY,
     MJ_CASO_KEY,
+    [%APREENSOESKEY] AS MJ_APREENSAO_KEY,
     Data,
     MJ_UNIDADE,
     MJ_UF,
     MJ_AREA,
     [GestãoBens Item Material Classe] AS grupo_indicador,
     [GestãoBens Item Material] AS indicador_produtividade,
-    [GestãoBens Item Quantidade Apreendida Ajustada] AS QTD,
+    [GestãoBens Item Quantidade Apreendida Ajustada] AS MJ_QTD,
     [GestãoBens Item Unidade Material Ajustada] AS UN_MEDIDA,
     ApplyMap('MAP_MJ_ARMA_MARCA', [%APREENSOESKEY], Null()) AS MJ_ARMA_MARCA,
     ApplyMap('MAP_MJ_ARMA_MODELO', [%APREENSOESKEY], Null()) AS MJ_ARMA_MODELO,
@@ -581,8 +698,28 @@ TRACE >>> INDICADORES_MJ: Armas e munições = $(vMJLinhasAdicionadas) linhas;
 DROP TABLE TEMP_MJ_APREENSOES;
 
 //------------------------------------------------------------------------------
-// 5. Tabela final: nomes e formato da planilha enviada ao MJ
+// 5. Caso e item em claro (só em memória; vão anonimizados para o MJ e em
+//    claro apenas no diagnóstico interno)
 //------------------------------------------------------------------------------
+TEMP_MJ_LINHAS_IDS:
+NoConcatenate
+LOAD
+    *,
+    ApplyMap('MAP_MJ_CASO', MJ_CASO_KEY, Null()) AS MJ_CASO,
+    ApplyMap('MAP_MJ_ITEM_ID', MJ_APREENSAO_KEY, Null()) AS MJ_ITEM_ID,
+    ApplyMap('MAP_MJ_ID_OPERACAO', MJ_OPERACAO_KEY, Null()) AS MJ_ID_OPERACAO,
+    ApplyMap('MAP_MJ_NOME_OPERACAO', MJ_OPERACAO_KEY, Null()) AS MJ_NOME_OPERACAO
+RESIDENT TEMP_MJ_LINHAS;
+
+DROP TABLE TEMP_MJ_LINHAS;
+RENAME TABLE TEMP_MJ_LINHAS_IDS TO TEMP_MJ_LINHAS;
+
+//------------------------------------------------------------------------------
+// 6. Tabela final: nomes e formato da planilha enviada ao MJ
+//------------------------------------------------------------------------------
+// IPL_ANONIMIZADO e ID_ITEM_ANONIMIZADO: 16 letras/números de um Hash256 com o
+// sal secreto. Prefixo C (Caso) e I (item). '-' quando não se aplica
+// (operações e prisões não têm item; SIGACrim 2024 não tem item ePol).
 INDICADORES_MJ:
 NoConcatenate
 LOAD
@@ -603,7 +740,7 @@ LOAD
     Year(Data) AS ano,
     Month(Data) AS mes,
     Date(Data) AS Data,
-    Num(QTD, '$(vMJFormatoQtd)') AS QTD,
+    Num(MJ_QTD, '$(vMJFormatoQtd)') AS QTD,
     UN_MEDIDA,
     If(WildMatch(MJ_UNIDADE, '*FICCO*') > 0, 'SIM', 'NÃO') AS FICCO,
     If(Left(MJ_UNIDADE, 4) = 'GISE', 'SIM', 'NÃO') AS GISE,
@@ -615,20 +752,88 @@ LOAD
     If(Len(Trim(MJ_ARMA_MODELO)) = 0, '-', MJ_ARMA_MODELO) AS [GestãoBens Item Arma Modelo],
     If(Len(Trim(MJ_ARMA_CALIBRE)) = 0, '-', MJ_ARMA_CALIBRE) AS [GestãoBens Item Arma Calibre],
     If(Len(Trim(MJ_ARMA_SERIE)) = 0, '-', MJ_ARMA_SERIE) AS [GestãoBens Item Arma Série],
-    If(Len(Trim(MJ_ARMA_PAIS)) = 0, '-', MJ_ARMA_PAIS) AS [GestãoBens Item Arma País];
-LOAD
-    *,
-    ApplyMap('MAP_MJ_ID_OPERACAO', MJ_OPERACAO_KEY, Null()) AS MJ_ID_OPERACAO,
-    ApplyMap('MAP_MJ_NOME_OPERACAO', MJ_OPERACAO_KEY, Null()) AS MJ_NOME_OPERACAO
+    If(Len(Trim(MJ_ARMA_PAIS)) = 0, '-', MJ_ARMA_PAIS) AS [GestãoBens Item Arma País],
+    If(Len(MJ_CASO) = 0, '-',
+        'C' & Left(KeepChar(Hash256('$(vMJSal)', '|CASO|', MJ_CASO), '$(vMJAlfaNum)'), 16)
+    ) AS IPL_ANONIMIZADO,
+    If(Len(MJ_ITEM_ID) = 0, '-',
+        'I' & Left(KeepChar(Hash256('$(vMJSal)', '|ITEM|', MJ_ITEM_ID), '$(vMJAlfaNum)'), 16)
+    ) AS ID_ITEM_ANONIMIZADO
 RESIDENT TEMP_MJ_LINHAS;
-
-DROP TABLE TEMP_MJ_LINHAS;
 
 LET vMJLinhasTotal = NoOfRows('INDICADORES_MJ');
 TRACE >>> INDICADORES_MJ: $(vMJLinhasTotal) linhas no total;
 
 //------------------------------------------------------------------------------
-// 6. Gravação e remoção da memória
+// 7. Diagnóstico INTERNO das linhas sem operação (Caso e item em claro)
+//------------------------------------------------------------------------------
+// Uma linha por prisão em flagrante ou apreensão sem operação. Na
+// descapitalização, só o Total_Descapitalização (os LVL1 repetiriam o item).
+// [Caso tem operação]: 'IPL', 'RE', 'IPL e RE' (o Caso aparece como IPL e/ou
+// como RE de alguma operação SIGACrim) ou 'Não'. 'Não' = atividade fora de
+// operação; os demais indicam linha que poderia ter operação (ver a coluna
+// [Operações do Caso], com ID, vínculo e data de deflagração).
+TEMP_MJ_DIAG_CASO:
+NoConcatenate
+LOAD
+    MJ_CASO_KEY,
+    If(Max(If(Index(MJ_VINCULO, 'IPL') > 0, 1, 0)) = 1,
+        If(Max(If(Index(MJ_VINCULO, 'RE') > 0, 1, 0)) = 1, 'IPL e RE', 'IPL'),
+        'RE') AS MJ_DIAG_VINCULOS,
+    Concat(DISTINCT
+        ApplyMap('MAP_MJ_ID_OPERACAO', MJ_OPERACAO_CANDIDATA_KEY, '?')
+        & ' (' & MJ_VINCULO & ', deflagração '
+        & Date(ApplyMap('MAP_MJ_DATA_DEFLAGRACAO', MJ_OPERACAO_CANDIDATA_KEY, Null())) & ')',
+        ' | ') AS MJ_DIAG_OPERACOES
+RESIDENT TEMP_MJ_CASO_OPERACOES
+GROUP BY MJ_CASO_KEY;
+
+MAP_MJ_DIAG_VINCULOS:
+MAPPING LOAD MJ_CASO_KEY, MJ_DIAG_VINCULOS RESIDENT TEMP_MJ_DIAG_CASO;
+MAP_MJ_DIAG_OPERACOES:
+MAPPING LOAD MJ_CASO_KEY, MJ_DIAG_OPERACOES RESIDENT TEMP_MJ_DIAG_CASO;
+
+DROP TABLES TEMP_MJ_DIAG_CASO, TEMP_MJ_CASO_OPERACOES;
+
+DIAG_MJ_LINHAS_SEM_OPERACAO:
+NoConcatenate
+LOAD
+    If(Len(MJ_CASO) = 0, '-', MJ_CASO) AS Caso,
+    If(Len(MJ_ITEM_ID) = 0, '-', MJ_ITEM_ID) AS [GestãoBens Item ID],
+    grupo_indicador,
+    indicador_produtividade,
+    Date(Data) AS Data,
+    Num(MJ_QTD, '$(vMJFormatoQtd)') AS QTD,
+    UN_MEDIDA,
+    MJ_UNIDADE AS [Unidade do Caso],
+    MJ_UF AS [UF do Caso],
+    MJ_AREA AS [Área de Atribuição],
+    ApplyMap('MAP_MJ_DIAG_VINCULOS', MJ_CASO_KEY, 'Não') AS [Caso tem operação],
+    ApplyMap('MAP_MJ_DIAG_OPERACOES', MJ_CASO_KEY, '-') AS [Operações do Caso]
+RESIDENT TEMP_MJ_LINHAS
+WHERE Len(MJ_ID_OPERACAO) = 0
+    AND Match(grupo_indicador, 'Quantidade operações', 'Buscas') = 0
+    AND (grupo_indicador <> 'Descapitalização' OR indicador_produtividade = 'Total_Descapitalização');
+
+DROP TABLE TEMP_MJ_LINHAS;
+
+TEMP_MJ_DIAG_RESUMO:
+NoConcatenate
+LOAD
+    Count(Caso) AS MJ_DIAG_LINHAS,
+    Sum(If([Caso tem operação] <> 'Não', 1, 0)) AS MJ_DIAG_COM_OPERACAO_NO_CASO
+RESIDENT DIAG_MJ_LINHAS_SEM_OPERACAO;
+LET vMJDiagLinhas = Alt(Peek('MJ_DIAG_LINHAS', 0, 'TEMP_MJ_DIAG_RESUMO'), 0);
+LET vMJDiagComOperacao = Alt(Peek('MJ_DIAG_COM_OPERACAO_NO_CASO', 0, 'TEMP_MJ_DIAG_RESUMO'), 0);
+TRACE >>> INDICADORES_MJ: DIAGNÓSTICO sem operação = $(vMJDiagLinhas) linhas, $(vMJDiagComOperacao) com operação no Caso (IPL ou RE);
+DROP TABLE TEMP_MJ_DIAG_RESUMO;
+
+// Uso interno: pasta do NGE (vCaminhoTransformadosV3), NÃO a do COP
+STORE DIAG_MJ_LINHAS_SEM_OPERACAO INTO [$(vCaminhoTransformadosV3)DIAG_MJ_LINHAS_SEM_OPERACAO.csv] (txt, delimiter is ';');
+DROP TABLE DIAG_MJ_LINHAS_SEM_OPERACAO;
+
+//------------------------------------------------------------------------------
+// 8. Gravação e remoção da memória
 //------------------------------------------------------------------------------
 // QVD para o app (T3_INDICADORES_MJ.qvd), QVD e CSV para exportação.
 // O CSV usa ';' (como a planilha enviada ao MJ), porque os números têm vírgula decimal.
@@ -648,12 +853,21 @@ LET vMJCategoriaDrogas = ;
 LET vMJCategoriaArmas = ;
 LET vMJFormatoQtd = ;
 LET vMJArquivoLinkTable = ;
+LET vMJArquivoSal = ;
+LET vMJAlfaNum = ;
+LET vMJSal = ;
+LET vMJSalValido = ;
+LET vMJCasoOperacoesLinhas = ;
 LET vMJPrisoesComMaisDeUmaOperacao = ;
+LET vMJPrisoesComOperacao = ;
+LET vMJPrisoesEventos = ;
 LET vMJApreensoesAntesDoFato = ;
 LET vMJApreensoesDepoisDoFato = ;
 LET vMJLinhasAntes = ;
 LET vMJLinhasAdicionadas = ;
 LET vMJLinhasTotal = ;
+LET vMJDiagLinhas = ;
+LET vMJDiagComOperacao = ;
 
 TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
 TRACE >>> Concluída exportação INDICADORES_MJ;

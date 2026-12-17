@@ -40,7 +40,9 @@ LOAD
     [GestãoBens Item Arma Modelo]   AS [MJ Arma Modelo],
     [GestãoBens Item Arma Calibre]  AS [MJ Arma Calibre],
     [GestãoBens Item Arma Série]    AS [MJ Arma Série],
-    [GestãoBens Item Arma País]     AS [MJ Arma País]
+    [GestãoBens Item Arma País]     AS [MJ Arma País],
+    IPL_ANONIMIZADO                 AS [MJ IPL Anonimizado],
+    ID_ITEM_ANONIMIZADO             AS [MJ ID do Item Anonimizado]
 FROM [$(vCaminhoTransformadosV3)INDICADORES_MJ.qvd]
 (qvd);
 

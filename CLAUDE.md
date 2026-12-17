@@ -183,7 +183,21 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
 ## 7.1 Ponto de retomada (atualizado em 2026-12-17)
 
 **Próxima tarefa (urgente; o prazo do relatório era 2026-12-16): aplicar e validar a tabela do MJ,
-`artifacts/propostas/2026-12-09_EXPORTACAO_INDICADORES_MJ/`.** Nada dela foi aplicado em `qlik/` nem rodado.
+`artifacts/propostas/2026-12-09_EXPORTACAO_INDICADORES_MJ/`.** Ainda não aplicada em `qlik/`, mas o 0728 já rodou no editor do tra.
+
+**Reload do tra de 2026-12-17 (0728 com anonimização e diagnóstico): sucesso, 0 erros, 0 chaves sintéticas.**
+- DUPLICIDADE = 0 em todos os blocos, exceto `FATO_OPERACOES` (25 linhas repetidas de 10.778). Falta comparar os totais com os arquivos de 08–09/12.
+- Pares Caso x operação (IPL e RE) = 14.102.
+- Prisões em flagrante = 20.787 eventos, 385 com operação e 19 em Caso com mais de uma operação.
+- 192.366 linhas no total. Diagnóstico: 86.826 linhas sem operação, das quais 1.914 têm operação no Caso.
+- GISE/MS de 04/11/2026: no diagnóstico são cerca de 95 itens de vários Casos, todos `Não` (fora de operação). A linha de R$ 202,9 mi da planilha
+  de 11/12 deve ser uma soma, não um item só. A soma ainda não foi conferida.
+- O desenvolvedor informou que os arquivos foram gravados e os acentos estão ok, **mas as casas decimais saíram zeradas**.
+  - A causa é o campo `QTD` herdar o formato do campo de origem (`R$ #.##0,00`).
+  - A correção já está no 0728 da proposta: campo intermediário `MJ_QTD` e `Num(MJ_QTD, vMJFormatoQtd) AS QTD` só na tabela final e no diagnóstico.
+    Decisão de 2026-12-17 na seção 8.
+  - **Falta colar o 0728 corrigido no editor, rodar o tra de novo e conferir no CSV do COP** que a coluna QTD sai sem `R$` e com os centavos
+    (ex.: item do Caso 2026.0123295 = 13.203,45).
 
 1. **Voltar `qlik/` ao estado anterior à proposta 2026-12-10**, que foi abandonada (decisão de 2026-12-16, seção 8). Ela estava aplicada em
    tra 022 (SUB `MontarIntervalosOperacoes`), tra 055 (novo), tra 067, app 042 e app 076.
@@ -315,4 +329,17 @@ Registrar aqui toda decisão relevante (data — decisão — motivo).
   `%APREENSOESKEY`), na link table e no fato **antes** de cada JOIN; fica a primeira linha de cada chave (`Not Exists`). O motivo: o `LOAD DISTINCT`
   não garante uma linha por chave (unidade do caso ou IPL diferentes), e um fato com linha repetida duplica mandados e valores no JOIN.
   As linhas removidas aparecem no TRACE `DUPLICIDADE ...`, para achar a origem no tra.
+- 2026-12-17 — **Tabela do MJ (0728), resposta aos questionamentos do MJ.**
+  - Colunas `IPL_ANONIMIZADO` (Caso da `DIM_CASOS` do tra) e `ID_ITEM_ANONIMIZADO` (`GestãoBens Item ID`), por sigilo: `Hash256` com sal secreto, lido
+    de `MJ_SAL_ANONIMIZACAO.txt` em `vCaminhoTransformadosV3`. O sal nunca vai para o repositório, e sem sal válido o reload para.
+  - Operações do Caso = IPL + cada RE de `RE_SEQUESTRO`, como no 052. Usadas para escolher a operação da prisão em flagrante; a quantidade continua
+    sendo `[Proc_Data Prisão]` do Casos_Data.
+  - Drogas, uma linha por item.
+  - Diagnóstico interno `DIAG_MJ_LINHAS_SEM_OPERACAO.csv`, com Caso e item em claro, só na pasta do NGE.
+  - Motivo: o CSV não tinha identificador, e itens distintos pareciam linhas repetidas.
+- 2026-12-17 — **Formato da quantidade na tabela do MJ (0728).** As linhas intermediárias usam o campo `MJ_QTD`; o campo `QTD` só existe na tabela
+  final e no diagnóstico, como `Num(MJ_QTD, '#.##0,00####')`.
+  - Motivo: no Qlik, valores iguais de um mesmo campo guardam a primeira representação em texto carregada. Com `QTD` já preenchido a partir do
+    campo de origem, o `Num()` final era ignorado e o CSV saía com `R$ 49.315,00` (texto) em vez de `49.315,00`.
+  - Regra: para reformatar um número na carga, gravar o valor com outro nome de campo e só criar o campo definitivo na última tabela.
 - 2026-12-14 — `vTcoInst` contar `[Proc_Data Flagrante Instaurado ID]` (e não `[Proc_Data TC Instaurado ID]`) está correto pela regra de negócio — não é erro.
