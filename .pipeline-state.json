@@ -91,8 +91,39 @@
       "notes": "Corte de ano minimo 2022 (vAnoMinimoEpol) nas metricas do ePol com data; sem corte nas metricas Em Andamento. Aplicada em qlik/app/07_variaveis_de_metricas/076 em 2026-10-20 (comentarios EmAnd aplicados parcialmente). Execucao pendente de validacao."
     }
   },
-  "nextTask": "Proposta 2026-12-10_OPERACAO_NO_CASOS_DATA: (1) desenvolvedor roda DIAG_MEDICAO_LINK_CASOS_DATA.qvs no tra atual e manda as linhas MEDICAO; (2) analisar o crescimento; (3) aplicar e validar (tra + app juntos). Depois: 0728 do MJ e medidas mestras dos eventos (app 082). Ver CLAUDE.md secao 7.1.",
+  "nextTask": "URGENTE (prazo 2026-12-16): aplicar e validar a tabela do MJ (artifacts/propostas/2026-12-09_EXPORTACAO_INDICADORES_MJ/, 0728 com a SUB MJDeduplica). A proposta 2026-12-10 foi abandonada; os arquivos dela em qlik/ voltam ao estado anterior. Depois: medidas mestras dos eventos (app 082). Ver CLAUDE.md secao 7.1.",
   "workLog": [
+    {
+      "date": "2026-12-16",
+      "task": "Abandonar a proposta 2026-12-10_OPERACAO_NO_CASOS_DATA e retomar a 2026-12-09_EXPORTACAO_INDICADORES_MJ",
+      "status": "em andamento",
+      "findings": [
+        "Os numeros nao bateram com a operacao atribuida ao Casos_Data; o desenvolvedor encerrou a estrategia (prazo do relatorio do MJ hoje).",
+        "A proposta 2026-12-10 estava aplicada em qlik/: tra 022 (SUB MontarIntervalosOperacoes), tra 055 (novo), tra 067, app 042 e app 076. Esses arquivos voltam ao estado anterior pelo git; o desenvolvedor executa os comandos (sem ferramenta de git nesta sessao).",
+        "0728 do MJ: SUB MJDeduplica (uma linha por %OPERACOESKEY, %CASOSDATAKEY e %APREENSOESKEY, na link table e nos fatos antes de cada JOIN), com TRACE 'DUPLICIDADE ...'. Prisoes em flagrante continuam com a operacao escolhida no proprio 0728 (regra do 052)."
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "task": "Proposta 2026-12-10_OPERACAO_NO_CASOS_DATA: medicao do bloco Casos_Data (DIAG_MEDICAO_LINK_CASOS_DATA.qvs, corrigido o ';' no meio de um TRACE) e diagnostico DIAG_MEDICAO_ENXUGAR_OPERACOES_DO_CASO.qvs (categorias por Proc_Data ID e lista de campos do Casos_Data x uso no 076). Cenario A aplicado ao 067 da proposta (WHERE no vinculo 'Operacoes do Caso'); README, trecho do 076 e CLAUDE.md atualizados.",
+      "status": "proposta pronta para aplicar; falta a aplicacao e a validacao no reload",
+      "findings": [
+        "HOJE 1.293.664 linhas no bloco Casos_Data; proposta original 1.551.356 (+19,9%)",
+        "Nenhuma linha da 'Operacao Atribuida' (245.737) tem campo contado pelas metricas de 'Operacoes do Caso' (categoria 1 = 0)",
+        "Cenario A: saem 252.208 linhas de 'Operacoes do Caso'; bloco com ~1.299.148 (+0,4%)",
+        "Cenario B (553.675 Proc_Data ID sem linha na link table, -43,6%) nao adotado: campos nao usados podem ser usados no futuro; IPL Pericia e Laudo Conclusivo ja usados no front-end",
+        "Flagrante instaurado e sempre linha diferente da prisao em flagrante (34.700 de 34.700 sem prisao na mesma linha)"
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "task": "App 076: o app carregava a versao antiga 076_VARIAVEIS_DE_METRICAS_DO_EPOL_CARREGADA_ATE_HOJE.qvs (sem o filtro do ePol por atributo de apreensao). Reload com o 076 correto validado pelo desenvolvedor; arquivo antigo removido de qlik/ pelo desenvolvedor.",
+      "status": "resolvido",
+      "findings": [
+        "A unica diferenca entre as versoes era o filtro vFCasoComApreensaoSelecionada (bloco + 15 filtros base); sem selecao de apreensao os numeros eram iguais",
+        "O trecho do 076 da proposta 2026-12-10 deve ser aplicado no 076_VARIAVEIS_DE_METRICAS_DO_EPOL.qvs"
+      ]
+    },
     {
       "date": "2026-12-15",
       "task": "Proposta 2026-12-10_OPERACAO_NO_CASOS_DATA: respostas aos 3 pontos aplicadas (RE no vinculo do Caso confirmado; flagrante instaurado herda a operacao da prisao em flagrante, origem PRISAO_FLAGRANTE no 055; rodadas mantidas). Script temporario DIAG_MEDICAO_LINK_CASOS_DATA.qvs para medir o crescimento do bloco Casos_Data da link table no tra atual.",
@@ -202,7 +233,7 @@
     {
       "date": "2026-10-27",
       "task": "Filtro das metricas do ePol por atributos de apreensao (P() + lista gerada) e correcao da chave da DIM_TNBIA (%SUBCLASSESKEY no tra 0727 e app 052)",
-      "status": "aplicado e validado pelo desenvolvedor"
+      "status": "aplicado e validado. O app carregava a versao antiga 076_VARIAVEIS_DE_METRICAS_DO_EPOL_CARREGADA_ATE_HOJE.qvs, sem o filtro do ePol; revalidado em 2026-12-16 com o reload do 076 correto (desenvolvedor informou que deu tudo certo; numeros dos testes nao registrados). A correcao da chave da DIM_TNBIA (tra 0727 e app 052) nao foi afetada."
     },
     {
       "date": "2026-10-24",

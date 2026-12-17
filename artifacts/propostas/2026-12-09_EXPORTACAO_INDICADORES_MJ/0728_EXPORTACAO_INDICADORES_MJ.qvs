@@ -20,6 +20,13 @@ TRACE >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>;
       do app, com a correção FICCO/GISE). Operação sem Caso na DIM_CASOS usa a
       unidade, a UF e a área da operação (DIM_OPERACOES).
     - Linhas com quantidade zero ou nula não entram (não mudam nenhuma soma).
+    - (2026-12-16) Sem duplicidade: a SUB MJDeduplica força UMA linha por
+      operação, por evento de prisão (Proc_Data ID) e por apreensão, tanto na
+      link table quanto nos fatos ANTES de cada JOIN. Os TRACE "DUPLICIDADE ..."
+      mostram quantas linhas repetidas saíram de cada tabela.
+    - Prisões em flagrante: uma operação por evento, escolhida aqui (regra do
+      052, bloco 3). A proposta 2026-12-10 (operação atribuída no tra) foi
+      abandonada em 2026-12-16; este script NÃO depende dela.
     - Grava (variáveis de caminho do tra 021):
         vCaminhoTransformadosV3 + INDICADORES_MJ.qvd  -> carregado pelo app (0321)
         vCaminhoCORPDICORCOP    + INDICADORES_MJ.qvd  -> exportação
@@ -102,6 +109,37 @@ SUB MJAdicionaLinhas(pOrigem, pGrupo, pIndicador, pCampoQtd, pUnidadeMedida)
     LET vMJLinhasAntes = ;
     LET vMJLinhasAdicionadas = ;
     LET vMJInicio = ;
+
+END SUB
+
+//------------------------------------------------------------------------------
+// SUB MJDeduplica (2026-12-16)
+//   Garante UMA linha por chave em pTabela: fica a primeira linha de cada chave,
+//   as demais saem. Mostra no TRACE quantas linhas repetidas foram removidas
+//   (deve ser 0; se não for, a origem tem duplicidade e a soma ficaria inflada).
+//   pChave: campo entre colchetes, ex.: '[%OPERACOESKEY]'.
+//------------------------------------------------------------------------------
+SUB MJDeduplica(pTabela, pChave)
+
+    LET vMJDedupAntes = NoOfRows('$(pTabela)');
+
+    TEMP_MJ_DEDUP:
+    NoConcatenate
+    LOAD
+        *,
+        $(pChave) AS MJ_VISTA_$(pTabela)
+    RESIDENT $(pTabela)
+    WHERE Not Exists(MJ_VISTA_$(pTabela), $(pChave));
+
+    DROP TABLE $(pTabela);
+    DROP FIELD MJ_VISTA_$(pTabela);
+    RENAME TABLE TEMP_MJ_DEDUP TO $(pTabela);
+
+    LET vMJDedupRemovidas = vMJDedupAntes - NoOfRows('$(pTabela)');
+    TRACE >>> INDICADORES_MJ: DUPLICIDADE $(pTabela) por $(pChave) = $(vMJDedupRemovidas) linhas repetidas removidas (de $(vMJDedupAntes));
+
+    LET vMJDedupAntes = ;
+    LET vMJDedupRemovidas = ;
 
 END SUB
 
@@ -252,7 +290,14 @@ WHERE [Tipo do Fato] = 'Operações'
     AND Year(Data) >= $(vMJAnoInicial)
     AND Data < $(vMJDataCorte);
 
-LEFT JOIN (TEMP_MJ_LINK_OPERACOES)
+// Uma linha por operação (o DISTINCT não basta se a operação tiver mais de um
+// IPL ou unidade do caso diferente na link table)
+CALL MJDeduplica('TEMP_MJ_LINK_OPERACOES', '[%OPERACOESKEY]');
+
+// Fato com uma linha por operação ANTES do JOIN: se o FATO_OPERACOES tiver duas
+// linhas da mesma operação, o JOIN duplicaria a operação e os mandados.
+TEMP_MJ_FATO_OPERACOES:
+NoConcatenate
 LOAD
     [%OPERACOESKEY],
     QTD_CUMPRIDA_PRISAO_PREVENTIVA,
@@ -261,6 +306,13 @@ LOAD
 FROM [$(vCaminhoTransformadosV3)FATO_OPERACOES.qvd]
 (qvd)
 WHERE Exists([%OPERACOESKEY]);
+
+CALL MJDeduplica('TEMP_MJ_FATO_OPERACOES', '[%OPERACOESKEY]');
+
+LEFT JOIN (TEMP_MJ_LINK_OPERACOES)
+LOAD * RESIDENT TEMP_MJ_FATO_OPERACOES;
+
+DROP TABLE TEMP_MJ_FATO_OPERACOES;
 
 // Só homologadas, com data de homologação anterior ao corte (operação sem data
 // de homologação fica de fora, como no app do colega).
@@ -381,6 +433,10 @@ LOAD DISTINCT
     MJ_QTD_PRISOES
 RESIDENT TEMP_MJ_LINK_CASOS_DATA;
 
+// Uma linha por evento de prisão (Proc_Data ID), mesmo que o evento venha
+// repetido na link table ou no FATO_CASOS_DATA
+CALL MJDeduplica('TEMP_MJ_PRISOES', '[%CASOSDATAKEY]');
+
 LEFT JOIN (TEMP_MJ_PRISOES)
 LOAD
     [%CASOSDATAKEY],
@@ -417,9 +473,15 @@ WHERE [Tipo do Fato] = 'Apreensões'
     AND Year(Data) >= $(vMJAnoInicial)
     AND Data < $(vMJDataCorte);
 
+// Uma linha por apreensão (se o item aparecer com duas operações ou dois Casos,
+// fica a primeira linha e a duplicidade aparece no TRACE)
+CALL MJDeduplica('TEMP_MJ_APREENSOES', '[%APREENSOESKEY]');
+
 LET vMJApreensoesAntesDoFato = NoOfRows('TEMP_MJ_APREENSOES');
 
-LEFT JOIN (TEMP_MJ_APREENSOES)
+// Fato com uma linha por apreensão antes do JOIN
+TEMP_MJ_FATO_APREENSOES:
+NoConcatenate
 LOAD
     [%APREENSOESKEY],
     [Valor Total Descapitalização],
@@ -434,6 +496,13 @@ LOAD
 FROM [$(vCaminhoTransformadosV3)FATO_APREENSOES.qvd]
 (qvd)
 WHERE Exists([%APREENSOESKEY]);
+
+CALL MJDeduplica('TEMP_MJ_FATO_APREENSOES', '[%APREENSOESKEY]');
+
+LEFT JOIN (TEMP_MJ_APREENSOES)
+LOAD * RESIDENT TEMP_MJ_FATO_APREENSOES;
+
+DROP TABLE TEMP_MJ_FATO_APREENSOES;
 
 // Conferência: o JOIN com o fato não pode multiplicar linhas
 LET vMJApreensoesDepoisDoFato = NoOfRows('TEMP_MJ_APREENSOES');

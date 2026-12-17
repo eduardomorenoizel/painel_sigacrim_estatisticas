@@ -2,7 +2,13 @@
 
 > **Situação: proposta, ainda não aplicada em `qlik/` nem validada no reload.**
 >
-> **2026-12-14:** as respostas da seção "Mudança de lógica" (fim deste arquivo) e as regras da área de negócio foram levadas para a
+> **2026-12-16: retomada.** A proposta 2026-12-10 (operação no Casos_Data) foi **abandonada**: os números não bateram e o prazo do
+> relatório é hoje. O 0728 continua escolhendo sozinho uma operação por prisão em flagrante (diferença 4) e não depende do tra
+> 055/067 da 2026-12-10. Para eliminar duplicidades, a SUB `MJDeduplica` força uma linha por operação, por evento de prisão e por
+> apreensão, na link table e nos fatos antes de cada JOIN. No reload, as linhas `INDICADORES_MJ: DUPLICIDADE ...` mostram quantas
+> linhas repetidas saíram de cada tabela. Se algum número for maior que 0, a duplicidade estava ali.
+>
+> **2026-12-14 (superado em 2026-12-16):** as respostas da seção "Mudança de lógica" (fim deste arquivo) e as regras da área de negócio foram levadas para a
 > proposta [2026-12-10_OPERACAO_NO_CASOS_DATA](../2026-12-10_OPERACAO_NO_CASOS_DATA/README.md). Lá, prisões em flagrante e
 > indiciamentos recebem uma operação no tra (vínculo `'Operação Atribuída'` na link table). Depois que ela for validada, o bloco 3
 > do 0728 (prisões em flagrante) passa a ler só esse vínculo e perde a escolha de operação própria (diferença 4 e pergunta 2 abaixo).

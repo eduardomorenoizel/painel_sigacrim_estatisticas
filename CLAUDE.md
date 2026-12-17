@@ -106,9 +106,12 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
 - (2026-10-27) **`DIM_TNBIA` ligada ao modelo**: a chave era `%ITEM_SUBCLASSE_KEY` (nenhuma outra tabela do app tinha esse nome) e
   passou a ser `%SUBCLASSESKEY`, igual à link table, na origem (tra 0727) e no app 052. Antes, selecionar `GestãoBens Item Material`,
   `... Classe`, `... Categoria` ou `... Subclasse Código` não filtrava nenhuma métrica.
-- (2026-10-27) **ePol filtrado por atributo de apreensão** (subclasse, material, classe, categoria, classe de descapitalização) funcionando
-  pelo filtro na métrica (`P()` sobre `%CASOSKEY` + `vSemSelAtributosApreensao` gerada pela SUB `GerarListaSemSelecaoTabelas` no app 021;
+- (2026-10-27) **ePol filtrado por atributo de apreensão** (subclasse, material, classe, categoria, classe de descapitalização) pelo filtro
+  na métrica (`P()` sobre `%CASOSKEY` + `vSemSelAtributosApreensao` gerada pela SUB `GerarListaSemSelecaoTabelas` no app 021;
   aplicado nos filtros base com data do app 076). Proposta: `artifacts/propostas/2026-10-24_FILTRO_EPOL_POR_APREENSAO_NA_METRICA.md`.
+  O app vinha carregando uma versão antiga do 076, sem o filtro (`076_VARIAVEIS_DE_METRICAS_DO_EPOL_CARREGADA_ATÉ_HOJE.qvs`). **Validado em
+  2026-12-16** com o reload do app com o `076_VARIAVEIS_DE_METRICAS_DO_EPOL.qvs` correto (sem a proposta 2026-12-10): o desenvolvedor informou
+  que deu tudo certo (números dos testes não registrados).
 - (2026-10-28) **`[Evento em Unidade Diferente do Caso]`** ('Sim'/'Não'/'Sem caso') no `FATO_EVENTOS_OPERACIONAIS`: calculado no tra 068
   (`MAP_IPL_UNIDADE_SIGLA_DO_CASO`, mesma regra do `vCarregaUnidAreaDirCoorGeralDoCaso`, inclusive FICCO/GISE), carregado no app 032 e usado em
   `vFEvenPr10Exec` (app 073). Teste do filtro aprovado pelo desenvolvedor. Proposta: `artifacts/propostas/2026-10-27_FLAG_EVENTO_EM_UNIDADE_DIFERENTE_DO_CASO.md`.
@@ -142,6 +145,12 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
   Validado no reload de 2026-12-07: TEMP_DIM_CASOS 372.221 linhas antes e depois; 0721 com 953 siglas e nenhuma `Sem classificação do
   Caso` (as siglas corrigidas já existiam).
 
+- (2026-12-16) **app 076 carregado da versão errada:** até 2026-12-16 o app carregava `076_VARIAVEIS_DE_METRICAS_DO_EPOL_CARREGADA_ATÉ_HOJE.qvs`,
+  igual ao `076_VARIAVEIS_DE_METRICAS_DO_EPOL.qvs` exceto pelo filtro por atributo de apreensão (bloco `vFCasoComApreensaoSelecionada` e o
+  `,$(vFCasoComApreensaoSelecionada)` nos 15 filtros base). Efeito: com seleção em campo de apreensão, as métricas do ePol ficavam vazias; sem essa
+  seleção, nada mudava. O 076 correto foi carregado e validado em 2026-12-16, e o arquivo antigo foi removido de `qlik/` pelo desenvolvedor no
+  mesmo dia. Só existe agora o `076_VARIAVEIS_DE_METRICAS_DO_EPOL.qvs`, que é onde se aplica o trecho do 076 da proposta `2026-12-10_OPERACAO_NO_CASOS_DATA`.
+
 **Ainda abertos:**
 - (2026-11-19) Possível descompasso fora do 038: a `GestãoBens Item Quantidade Normalizada Apreendida` dos itens da CGPRE vem sempre do ePol
   e não reflete a quantidade corrigida pela CGPRE. Avaliar se as métricas de drogas usam esse campo.
@@ -151,8 +160,8 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
   Por `[Tipo do Fato]`: Casos_Data 1.202.265 (~50%), Apreensões 619.277, Casos 363.389, Operações 101.243, eventos ~133 mil.
   Nenhuma linha com `Tipo do Fato` nulo.
 - **067**: o LEFT JOIN do Palas **não funciona** (corrige o teste de 2026-10-24): casa por `%CASOSKEY` **e** pelo `%OPERACOESKEY` já criado
-  pelo join do SIGACrim, e nenhuma operação do Palas entra no Casos_Data. Correção na proposta
-  `artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/` (lista única de operações, um só LEFT JOIN), ainda não aplicada.
+  pelo join do SIGACrim, e nenhuma operação do Palas entra no Casos_Data. A correção estava na proposta 2026-12-10, abandonada em 2026-12-16;
+  continua sem correção.
 - **Filtros cruzados possivelmente quebrados** pelos joins retirados em `668c9e5`/alterações locais (061, 064, 065, 066, 068, 069, 0610):
   rodar a matriz de testes de `docs/link_table_relacionamentos.md` e restaurar só os joins que um filtro realmente usado exigir.
 - **0610**: `Data` e `Tipo do Fato` vêm de LEFT JOIN com o evento (hoje todas as prisões casam; frágil se os filtros de ano divergirem).
@@ -165,26 +174,32 @@ Seguir **[padroes_qvs.md](padroes_qvs.md)** (fonte oficial). Destaques:
 - Arquivo avulso `qlik/planilha resultados operacionais para MJ EM NÚMEROS.qvs` (teste) fora das camadas. Será substituído pela proposta
   `artifacts/propostas/2026-12-09_EXPORTACAO_INDICADORES_MJ/` (tabela `INDICADORES_MJ` gerada no tra), ainda não aplicada.
 - (2026-12-10) Tabelas do app com a operação como dimensão repetem cada evento do Casos_Data em todas as operações do Caso (a soma das linhas
-  passa do total). Correção na proposta `2026-12-10_OPERACAO_NO_CASOS_DATA`, ainda não aplicada.
+  passa do total). A proposta `2026-12-10_OPERACAO_NO_CASOS_DATA` foi abandonada em 2026-12-16. Na tabela do MJ, o 0728 contorna o problema
+  das prisões em flagrante escolhendo uma operação por evento.
 - Nomes fora do padrão: acento em `tra/07_dimensoes/074_..._RECUPERAÇÃO_...`, minúsculas em `0318_..._Mun_Faixa_de_Fronteira...`
   e `076_..._Palas_...`, espaço em `ext/05_casos_deduplicados/051 TEMP_TEMP_DIM_CASOS.qvs`, sufixo `_` em vários `07_dimensoes/07xx_..._.qvs`.
 - `qtd_presos` se repete por unidade participante, com risco de inflar somas.
 
-## 7.1 Ponto de retomada (atualizado em 2026-12-15)
+## 7.1 Ponto de retomada (atualizado em 2026-12-17)
 
-**Próxima tarefa: medir e aplicar a proposta `artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/`** (operação no Casos_Data; regra na
-decisão de 2026-12-14, seção 8). Todos os pontos foram respondidos pela área de negócio; nada foi aplicado em `qlik/` nem rodado.
+**Próxima tarefa (urgente; o prazo do relatório era 2026-12-16): aplicar e validar a tabela do MJ,
+`artifacts/propostas/2026-12-09_EXPORTACAO_INDICADORES_MJ/`.** Nada dela foi aplicado em `qlik/` nem rodado.
 
-1. **Medição (aguardando o desenvolvedor):** pôr o `DIAG_MEDICAO_LINK_CASOS_DATA.qvs` numa aba temporária do tra **atual**, logo antes da 067,
-   rodar o reload e trazer as linhas `MEDICAO —` do log (ou `MEDICAO_LINK_CASOS_DATA.csv`). Mostra o bloco Casos_Data hoje, o
-   `'Operações do Caso'` em três passos (IPL → + RE → + Palas), o `'Operação Atribuída'` por grupo e o crescimento. Referência: o bloco tinha
-   1.202.265 linhas e a link table 2.505.344 em 2026-10-23.
-2. **Analisar** o crescimento com o desenvolvedor.
-3. **Aplicar** (tra e app juntos: SUB no 022, 052, 055 novo depois do 054, 067, app 042 e trecho do 076) e **validar** pelo checklist do README.
-   Sem o 042, os filtros novos do 076 zeram as métricas do ePol.
-4. Depois: atualizar `docs/link_table_relacionamentos.md` (tabela de joins) e retomar a tabela do MJ
-   (`artifacts/propostas/2026-12-09_EXPORTACAO_INDICADORES_MJ/`: bloco 3 do 0728 lê só o vínculo `'Operação Atribuída'`; perguntas 1, 3, 4 e 5
-   do README ainda sem resposta; faltam os rótulos do MJ para indiciamentos).
+1. **Voltar `qlik/` ao estado anterior à proposta 2026-12-10**, que foi abandonada (decisão de 2026-12-16, seção 8). Ela estava aplicada em
+   tra 022 (SUB `MontarIntervalosOperacoes`), tra 055 (novo), tra 067, app 042 e app 076.
+   - **Repositório: feito (conferido em 2026-12-17).** A proposta nunca foi commitada: o último commit nesses arquivos é o `e14d3d0`.
+     `qlik/` não tem nenhum resquício dela, o 055 não existe mais e o `git status` não mostra nada em `qlik/`.
+   - **Falta o editor do Qlik**, se as abas foram coladas lá: deixar 022, 067, 042 e 076 iguais ao repositório e apagar a aba 055 e as duas DIAG.
+2. **tra:** criar a aba `0728_EXPORTACAO_INDICADORES_MJ` depois da 0727 e rodar.
+   - O 0728 tem a SUB `MJDeduplica` (2026-12-16): uma linha por `%OPERACOESKEY`, `%CASOSDATAKEY` e `%APREENSOESKEY`, na link table e nos fatos,
+     antes de cada JOIN.
+   - Conferir as linhas `INDICADORES_MJ: DUPLICIDADE ...`: valor maior que 0 indica onde a soma inflava. Se todas derem 0 e os números não baterem,
+     a diferença está na regra, não em duplicidade.
+   - Comparar com os arquivos de 08–09/12 pela tabela "Validação" do README.
+3. **app:** abas 0321 e 077 e a página "Indicadores MJ" (README, "Aplicação").
+4. Perguntas 1, 3, 4 e 5 do README continuam sem resposta. Prisões em flagrante: o próprio 0728 escolhe uma operação por evento (regra do 052).
+
+Histórico da proposta abandonada (medições, cenário A): `artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/README.md`.
 
 **Tarefa seguinte (parada desde 2026-10-28): medidas mestras dos eventos operacionais** (`app/08_variaveis_de_medidas_mestras/082_...`), a partir das
 métricas do `app/07_variaveis_de_metricas/073_...`.
@@ -224,7 +239,7 @@ Registrar aqui toda decisão relevante (data — decisão — motivo).
 - 2026-10-20 — Métricas do ePol (076) com data só mostram anos >= 2022 (variável `vAnoMinimoEpol`, com interseção `*=` com a seleção do usuário); métricas "Em Andamento" ficam sem esse corte — elas não têm histórico de datas e se referem à data da carga. Aplicado no `qlik/app/07_variaveis_de_metricas/076_...` em 2026-10-20.
 - 2026-10-23 — IPLs anteriores a 2022 ficam no modelo só para dar atributos às investigações de apreensões, operações e eventos a partir de 2022; não entram em métricas. Anos < 2022 não são selecionáveis no app.
 - 2026-10-23 — `app/08_.../082_VARIAVEIS_DE_MEDIDAS_MESTRAS_DE_EVENTOS_OPERACIONAIS.qvs` é cópia do 081 usada como modelo para as medidas mestras dos eventos — não é erro.
-- 2026-10-23 — Distinguir **datas** de **filtros cruzados por atributo**: cada indicador conta pela sua própria data (sem "datas relacionadas"), mas um LEFT JOIN que leva a chave de outro fato é necessário quando as métricas de um fato precisam ser filtradas pelos atributos do outro. Na link table, a seleção só alcança as linhas que contêm a chave selecionada. Por isso o join do 067 (Casos_Data × operações SIGACrim) fica: sem ele, as métricas do ePol filtradas por operação (ex.: área de fronteira) zeram. **Alterada em 2026-12-14** (ver abaixo): o join fica só para o vínculo `'Operações do Caso'`; flagrantes, indiciamentos e TC usam o vínculo `'Operação Atribuída'`.
+- 2026-10-23 — Distinguir **datas** de **filtros cruzados por atributo**: cada indicador conta pela sua própria data (sem "datas relacionadas"), mas um LEFT JOIN que leva a chave de outro fato é necessário quando as métricas de um fato precisam ser filtradas pelos atributos do outro. Na link table, a seleção só alcança as linhas que contêm a chave selecionada. Por isso o join do 067 (Casos_Data × operações SIGACrim) fica: sem ele, as métricas do ePol filtradas por operação (ex.: área de fronteira) zeram. (A alteração de 2026-12-14 foi abandonada em 2026-12-16; esta decisão continua valendo.)
 - 2026-10-23 — Manter o limite de ano no app 076 mesmo com Casos_Data filtrado no tra 039 — as variantes por instauração usam `[Ano da Instauração]` de casos antigos que continuam no modelo por atributos; o limite também protege contra mudanças futuras no tra.
 - 2026-10-27 — Chaves com o mesmo conteúdo devem ter o mesmo nome em todas as camadas (ex.: `%SUBCLASSESKEY` na link table e na DIM_TNBIA) — nome diferente isola a tabela no app sem gerar erro.
 - 2026-10-24 — Filtro cruzado de alto volume vai para a métrica, não para a link table: quando o LEFT JOIN multiplicaria demais as linhas (ex.: Casos_Data × itens ePol = +5,5 milhões), usar `P()` sobre a chave comum (caso) e anular as seleções do outro domínio no set analysis.
@@ -262,14 +277,14 @@ Registrar aqui toda decisão relevante (data — decisão — motivo).
   DPJ tudo; centrais só CINQ/CGINQ, CGCINT, CGAIN. Validado em 2026-12-06: 4.712 unidades, igual ao gabarito v11 em tipo e PJ/NPJ (9 divergências
   esperadas: 3 unidades novas e 6 `#N/D` de Unificada); app sem chave sintética; SR + DPF + Base = efetivo de `SR/PF/*` (13.686).
 - 2026-10-23 — Casos_Data carregado só a partir de 2022 (tra 039, `vAnoMinimoAnalise` no tra 021) — linhas anteriores não entram em nenhuma métrica.
-- 2026-12-14 — **Operação no Casos_Data, por grupo de indicador** (regra da área de negócio; proposta
-  `artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/`, **ainda não aplicada nem validada**). Muda a decisão de 2026-10-23 sobre o join do 067.
+- 2026-12-14 — **[SEM EFEITO: proposta abandonada em 2026-12-16]** **Operação no Casos_Data, por grupo de indicador** (regra da área de negócio; proposta
+  `artifacts/propostas/2026-12-10_OPERACAO_NO_CASOS_DATA/`). Muda a decisão de 2026-10-23 sobre o join do 067.
   - **Uma operação por linha:** `vPrisEmFlagr`, `vPrisEmFlagrInt`, `vPrisEmFlagrExt`, `vIndiciam`, `vIndiciamEmAreaFront`, `vFlaInst`, `vFlaInstInt`,
     `vFlaInstExt`, `vTcoInst`, `vTcoEnce`. São fatos que, se ocorreram numa operação, ocorreram em uma só; interessa saber quantos cada operação teve.
   - **Todas as operações do Caso** (LEFT JOIN do 067 mantido): `vIplInst`, `vIplInstInicProp`, `vIplRelat`, `vIplSoluc`, `vIplComAutIdent`, `vIplNaoCrime`,
     `vIplNaoSoluc`, `vReRecAtivInst`, `vReRecAtivRelat` (e durações e percentuais). Um IPL instaurado pode ser base de várias operações, um relatório
     encerra várias, um RE pode ser usado em várias.
-  - A mesma linha pode estar nos dois grupos. Por isso a link table leva dois vínculos, no campo `[Vínculo da Operação]`: `'Operações do Caso'` (todas as
+  - A mesma linha poderia estar nos dois grupos (na medição de 2026-12-16, nenhuma está; ver o cenário A abaixo). Por isso a link table leva dois vínculos, no campo `[Vínculo da Operação]`: `'Operações do Caso'` (todas as
     linhas × todas as operações do Caso) e `'Operação Atribuída'` (uma linha por `Proc_Data ID` do primeiro grupo). Cada métrica do 076 filtra o seu.
   - Operação atribuída (tra 055), como nas apreensões (051 → 052): 1º, só para prisão em flagrante, o evento PF de prisão `FLAGRANTE` do mesmo IPL
     (menor diferença de presos, depois de dias, depois menor `Proc_Data ID`; sem limite de dias; `dt_prisao` em `DD/MM/AAAA`); 2º, para o resto do grupo
@@ -283,4 +298,21 @@ Registrar aqui toda decisão relevante (data — decisão — motivo).
     Os RE no vínculo "todas as operações do Caso" foram confirmados em 2026-12-15 (antes o join usava só o IPL).
     O 052 (apreensões) continua sem o Palas, pela regra própria das descapitalizações da época do Palas (ver o cabeçalho do 061).
   - `vIndiciamEmAreaFront` passa a ser "indiciamento cuja operação atribuída é de fronteira", não "Caso com alguma operação de fronteira".
+- 2026-12-16 — **[SEM EFEITO: proposta abandonada em 2026-12-16]** **Cenário A no vínculo `'Operações do Caso'`** (tra 067 da proposta `2026-12-10_OPERACAO_NO_CASOS_DATA`, `WHERE` no passo 1):
+  fica fora desse vínculo a linha do Casos_Data que está no alcance do 055 (`ORIGEM_ID_OPERACAO_CASOS_DATA` preenchida) **e** não tem nenhum campo
+  contado pelas métricas do vínculo no 076 (`IPL Instaurado ID`, `IPL Relatado ID`, `IPL Solucionado`, `IPL Autoria Identificada`, `IPL Não Crime`,
+  `IPL Não Solucionado`, `RE Instaurado ID`, `RE Relatado ID`); ela fica só na `'Operação Atribuída'` — a cópia não entraria em nenhuma métrica.
+  Medição: nenhuma linha do alcance tem esses campos; saem 252.208 linhas e o bloco Casos_Data fica com ≈ 1.299.148 (+0,4% sobre hoje, contra +19,9%).
+  A condição é por campo: métrica nova em `'Operações do Caso'` com outro campo do Casos_Data exige acrescentar o campo ao `WHERE` do 067.
+  Os filtros de vínculo do 076 ficam, mesmo redundantes hoje. **Cenário B não adotado** (tirar da link table as 553.675 linhas sem campo de nenhuma
+  métrica, −43,6%): elas deixariam de responder a filtros de data, unidade e operação, e outros campos do Casos_Data poderão ser usados no futuro
+  (`IPL Perícia` e `IPL Laudo Conclusivo` já são usados no front-end).
+- 2026-12-16 — **Proposta 2026-12-10 (operação no Casos_Data) abandonada**: os números não bateram e o relatório do MJ tem prazo. As decisões de
+  2026-12-14 e de 2026-12-16 (cenário A) sobre o Casos_Data **ficam sem efeito**. Volta a valer a decisão de 2026-10-23: o 067 liga cada linha a todas as
+  operações SIGACrim do Caso, e o erro do join do Palas continua aberto. A tabela do MJ (0728) escolhe sozinha uma operação por prisão em flagrante e
+  força uma linha por chave em cada bloco (SUB `MJDeduplica`).
+- 2026-12-16 — **Tabela do MJ (0728) sem duplicidade por construção**: em cada bloco, uma linha por chave do fato (`%OPERACOESKEY`, `%CASOSDATAKEY`,
+  `%APREENSOESKEY`), na link table e no fato **antes** de cada JOIN; fica a primeira linha de cada chave (`Not Exists`). O motivo: o `LOAD DISTINCT`
+  não garante uma linha por chave (unidade do caso ou IPL diferentes), e um fato com linha repetida duplica mandados e valores no JOIN.
+  As linhas removidas aparecem no TRACE `DUPLICIDADE ...`, para achar a origem no tra.
 - 2026-12-14 — `vTcoInst` contar `[Proc_Data Flagrante Instaurado ID]` (e não `[Proc_Data TC Instaurado ID]`) está correto pela regra de negócio — não é erro.
